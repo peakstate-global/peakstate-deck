@@ -630,6 +630,9 @@ def layers_main(argv: list[str]) -> None:
         cap = float(opts["--cap"]) if "--cap" in opts else None
     except ValueError:
         usage("--cap is a number of US dollars")
+    if cap is not None and "--task-log" not in opts:
+        # The cap is checked against the logged spend, so without a log it could not hold.
+        usage("--cap needs --task-log <file>: the cap is checked against the spend logged there")
     deck, flat = Path(pos[0]).expanduser().resolve(), Path(pos[1]).expanduser().resolve()
 
     def refuse(msg):

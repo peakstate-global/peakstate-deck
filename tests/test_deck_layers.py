@@ -159,6 +159,14 @@ def test_spend_cap_refuses_before_any_call():
         assert not (d / "art").exists()
 
 
+def test_cap_without_task_log_is_refused():
+    with tempfile.TemporaryDirectory() as t:
+        root = Path(t)
+        d = deck(root)
+        r = run(root, d, FIX / "scene.png", "--name", "scene", "--cap", "0", "--blink")
+        assert r.returncode != 0 and "--task-log" in r.stderr, r.stderr
+        assert not (d / "art").exists()
+
 def test_flat_size_sets_or_refuses_the_quality():
     with tempfile.TemporaryDirectory() as t:
         root = Path(t)
