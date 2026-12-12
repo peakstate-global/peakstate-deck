@@ -1,0 +1,28 @@
+{
+  "flat": "art/lookout.png",
+  "layers": [
+    "art/lookout-layer-1.png",
+    "art/lookout-layer-2.png",
+    "art/lookout-layer-3.png",
+    "art/lookout-layer-4.png"
+  ],
+  "sha256": {
+    "art/lookout.png": "b21c68b0d3a1d8d1bce5220e172b97728e75d66403c06333efb79b0da9630007",
+    "art/lookout-layer-1.png": "cecb1b66f3690411fea7f0f322df15f0149eb93a6a0d2a224255984aee3c00c0",
+    "art/lookout-layer-2.png": "cb3fa87f7d8b29954b06be13d97c1f747dd6698e0116db6e8e24fda156463efd",
+    "art/lookout-layer-3.png": "1244a6d2aa07d7bfed4e08fd9e942ecd95a5827170dff55003a413bc5f57b387",
+    "art/lookout-layer-4.png": "e9b9376734f10bbdc74979321a232aefa8415f30fd2e018ec24e6b0759d7bd14"
+  },
+  "size": [
+    1344,
+    756
+  ],
+  "model": "nb3",
+  "quality": "1K",
+  "task_id": "task-unified-1797069108-1z1b7wq6",
+  "cost_usd": 0.139,
+  "composite": {
+    "mean_difference": 1.696,
+    "p99_5_difference": 10
+  }
+}

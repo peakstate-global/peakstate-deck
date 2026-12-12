@@ -2,6 +2,8 @@
 """deck — scaffold a deck that builds and opens straight away.
 
     bin/deck init <folder> [--theme <name|path|none>]
+    bin/deck layers <deck-dir> <flat-image> --name <stem> [--quality 1K|2K|4K]
+                    [--force] [--task-log <file>] [--cap <usd>]
 
 A scaffolded deck is a folder of its own with no dependency back on this
 repository except the copied runtime and stylesheet. The theme is found in
@@ -13,14 +15,20 @@ kit named in config.json; else the built-in default look from slides/deck.css.
 --theme none forces the built-in default. A kit may ship title.html, its own
 title slide fragment, which deck init writes as slides/01-title.html as is.
 
-Python standard library only. No install step.
+Python standard library only. No install step. `layers` alone needs Pillow, and
+re-execs itself under the exporter's venv to get it (the layers section below).
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 import os
+import re
 import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -233,7 +241,280 @@ def init(target: Path, theme_name: str | None) -> None:
     print(f"{target}\n  python3 build.py")
 
 
+# ---------------------------------------------------------------------------
+# bin/deck layers: one flat illustration becomes a checked layer stack.
+# Nano Banana 3 (through the gen-image companion skill) splits the picture into four
+# full-canvas layers; the split check (SPEC S9) runs in Pillow at native size, and only a
+# passing set moves into <deck>/art/. A failing split prints flat-image markup (fail closed).
+
+LAYERS_MARKER = "/* deck-layers v1 */"
+ROLES = ("the sky", "the far ground", "the near ground", "the character")
+SPLIT_PROMPT = (
+    "Split the attached image into exactly four full-canvas layers, back to front: "
+    "layer 1 the sky (with anything in it), layer 2 the far ground, layer 3 the near ground, "
+    "layer 4 the character only. Each layer is a separate transparent PNG with the same full "
+    "canvas size and the same framing as the attached image, every element kept exactly in its "
+    "original position and scale. Fill in the areas hidden behind the nearer layers so each "
+    "layer is complete behind what covers it. Layers 2 to 4 have a transparent background "
+    "outside their own content.")
+WORST_CASE_USD = 0.15          # SPEC S10: per image asked for, when the log has no billed cost
+SIZE_WARN = 12 * 1024 * 1024   # per stack
+RATIOS = ("1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9")
+EXIT_REFUSED, EXIT_USAGE, EXIT_SPLIT_FAILED, EXIT_GEN_FAILED = 1, 2, 3, 4
+
+
+def data_dir() -> Path:
+    """Where the README installs the export prerequisites (the venv), as export-pptx.py."""
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "peakstate-deck"
+
+
+def need_pillow() -> None:
+    """Re-exec under the exporter's venv when this python has no Pillow (export-pptx.py does the same)."""
+    try:
+        import PIL  # noqa: F401
+        return
+    except ImportError:
+        pass
+    venv = data_dir() / "venv" / "bin" / "python"
+    if venv.exists() and not os.environ.get("PEAKSTATE_DECK_REEXEC") \
+            and os.path.abspath(sys.executable) != str(venv):
+        os.environ["PEAKSTATE_DECK_REEXEC"] = "1"
+        os.execv(str(venv), [str(venv), os.path.abspath(sys.argv[0]), *sys.argv[1:]])
+    sys.exit(f"Pillow is not installed for {sys.executable}, and there is no venv at {venv}. "
+             "Install the PowerPoint export prerequisites as the README says (they bring Pillow).")
+
+
+def gen_image_dir() -> Path:
+    """The gen-image companion skill: DECK_GEN_IMAGE (its folder) when set, else the installed skill."""
+    return Path(os.environ.get("DECK_GEN_IMAGE") or Path.home() / ".claude" / "skills" / "gen-image").expanduser()
+
+
+def logged_spend(log: Path) -> float:
+    """Billed US dollars in a gen-image --task-log. Per task the last billed cost wins; a task
+    with none (timed out, failed, never reconciled) counts as a whole split at the worst case."""
+    tasks: dict[str, float | None] = {}
+    if log.is_file():
+        for line in log.read_text().splitlines():
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            tid = row.get("task_id")
+            if tid:
+                cost = row.get("cost")
+                tasks[tid] = cost if isinstance(cost, (int, float)) else tasks.get(tid)
+    return sum(c if c is not None else WORST_CASE_USD * len(ROLES) for c in tasks.values())
+
+
+def alpha_under_250(img) -> float:
+    a = img.getchannel("A").histogram()
+    return sum(a[:250]) / (img.width * img.height)
+
+
+def check_split(flat, results, want: int) -> tuple[dict, list[str]]:
+    """SPEC S9 split check. Returns (composite numbers, reasons it failed); no reasons is a pass."""
+    from PIL import Image, ImageChops
+    if len(results) != want:
+        return {}, [f"{len(results)} results came back, and {want} layers were asked for"]
+    bad = [f"layer {i} is {r.width} x {r.height}, and the flat image is {flat.width} x {flat.height}"
+           for i, r in enumerate(results, 1) if r.size != flat.size]
+    if bad:
+        return {}, bad
+    layers = [r.convert("RGBA") for r in results]
+    reasons = []
+    for i, layer in enumerate(layers, 1):
+        share = alpha_under_250(layer)
+        if i == 1 and share > 0.01:
+            reasons.append(f"layer 1 is not near opaque ({share:.1%} of pixels have alpha under 250)")
+        if i > 1 and share < 0.05:
+            reasons.append(f"layer {i} has no real alpha ({share:.1%} of pixels have alpha under 250, "
+                           "at least 5% needed): it looks like a variation, not a layer")
+    # ponytail: composited over white, as the probe was; layer 1 is near opaque, so the
+    # background colour barely reaches the composite.
+    comp = Image.new("RGBA", flat.size, (255, 255, 255, 255))
+    for layer in layers:
+        comp.alpha_composite(layer)
+    diff = ImageChops.difference(comp.convert("RGB"), flat.convert("RGB"))
+    n = flat.width * flat.height
+    mean = sum(v * c for h in (ch.histogram() for ch in diff.split()) for v, c in enumerate(h)) / (3 * n)
+    # Per-pixel difference is the mean of the three channels, rounded to a whole level.
+    hist, seen, p995 = diff.convert("L", (1 / 3, 1 / 3, 1 / 3, 0)).histogram(), 0, 0
+    for p995, c in enumerate(hist):
+        seen += c
+        if seen >= 0.995 * n:
+            break
+    numbers = {"mean_difference": round(mean, 3), "p99_5_difference": p995}
+    if mean >= 3:
+        reasons.append(f"the layers rebuild the flat image with a mean difference of {mean:.3f} "
+                       "(under 3 needed)")
+    if p995 >= 40:
+        reasons.append(f"the 99.5th percentile difference is {p995} (under 40 needed): "
+                       "part of the picture is damaged")
+    return numbers, reasons
+
+
+def nearest_ratio(w: int, h: int) -> str:
+    return min(RATIOS, key=lambda r: abs(math.log(w / h) - math.log(int(r.split(":")[0]) / int(r.split(":")[1]))))
+
+
+def stack_markup(name: str, size: tuple[int, int], character) -> str:
+    w, h = size
+    g = math.gcd(w, h)
+    n = len(ROLES)
+    depth = [f"{i / (n - 1):.2f}".rstrip("0").rstrip(".") for i in range(n)]
+    lines = [f'<div class="deck-layers" data-ambient data-flat="art/{name}.png"',
+             f'     style="aspect-ratio: {w // g} / {h // g}" role="img" '
+             'aria-label="Describe the illustration in one sentence">']
+    for i in range(1, n):
+        lines.append(f'  <img class="deck-layer" style="--depth:{depth[i - 1]}" '
+                     f'src="art/{name}-layer-{i}.png" alt="">')
+    origin = ""
+    # Faint stray pixels widen a plain alpha bbox, so only pixels at least half opaque count.
+    box = character.getchannel("A").point(lambda v: 255 if v >= 128 else 0).getbbox()
+    if box:
+        ox, oy = (box[0] + box[2]) / 2 / w * 100, box[3] / h * 100
+        if abs(ox - 50) > 0.5 or abs(oy - 100) > 0.5:
+            origin = f' style="transform-origin:{ox:.1f}% {oy:.1f}%"'
+    lines += [f'  <div class="deck-layer deck-character" style="--depth:{depth[-1]}">',
+              f'    <div class="deck-figure deck-breathe deck-sway"{origin}>',
+              f'      <img src="art/{name}-layer-{n}.png" alt="">',
+              '    </div>', '  </div>', '</div>']
+    return "\n".join(lines)
+
+
+def flat_markup(deck: Path, flat: Path) -> str:
+    try:
+        src = flat.relative_to(deck).as_posix()
+    except ValueError:
+        src = f"art/{flat.name}"
+        print(f"Copy {flat} into {deck / 'art'} for this markup to find it.", file=sys.stderr)
+    return f'<img src="{src}" alt="Describe the illustration in one sentence">'
+
+
+def layers_main(argv: list[str]) -> None:
+    need_pillow()
+    from PIL import Image
+
+    def usage(msg):
+        print(f"usage error: {msg}\n\n{__doc__}", file=sys.stderr)
+        sys.exit(EXIT_USAGE)
+
+    opts, pos, i = {"--quality": "2K"}, [], 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--force":
+            opts[a] = True
+        elif a in ("--name", "--quality", "--task-log", "--cap"):
+            if i + 1 >= len(argv):
+                usage(f"{a} needs a value")
+            opts[a], i = argv[i + 1], i + 1
+        elif a.startswith("--"):
+            usage(f"unknown flag {a}")
+        else:
+            pos.append(a)
+        i += 1
+    if len(pos) != 2:
+        usage("layers takes a deck folder and a flat image")
+    name = opts.get("--name") or ""
+    if not re.fullmatch(r"[a-z0-9-]+", name):
+        usage(f"--name {name!r} must be lower-case letters, digits and hyphens")
+    if opts["--quality"] not in ("1K", "2K", "4K"):
+        usage("--quality is one of 1K, 2K, 4K")
+    try:
+        cap = float(opts["--cap"]) if "--cap" in opts else None
+    except ValueError:
+        usage("--cap is a number of US dollars")
+    deck, flat = Path(pos[0]).expanduser().resolve(), Path(pos[1]).expanduser().resolve()
+
+    def refuse(msg):
+        print(msg, file=sys.stderr)
+        sys.exit(EXIT_REFUSED)
+
+    css = deck / "deck.css"
+    if not css.is_file() or LAYERS_MARKER not in css.read_text():
+        refuse(f"{deck} was made before layer stacks: its deck.css has no {LAYERS_MARKER} marker, "
+               "so it cannot show a stack. To upgrade it, copy the engine in again.\n"
+               "Warning: these three commands overwrite any edits made to the deck's own copies.\n"
+               + "\n".join(f'  cp "{REPO / "slides" / f}" "{deck / f}"' for f in ENGINE))
+    if not flat.is_file():
+        usage(f"no flat image at {flat}")
+    art, n = deck / "art", len(ROLES)
+    files = [f"{name}.png"] + [f"{name}-layer-{k}.png" for k in range(1, n + 1)] + [f"{name}.layers.json"]
+    taken = [f for f in files if (art / f).exists()]
+    if taken and not opts.get("--force"):
+        refuse(f"art/ already holds {', '.join(taken)}. Pick another --name, or pass --force to replace them.")
+    gen = gen_image_dir() / "generate.py"
+    if not gen.is_file():
+        refuse(f"The gen-image companion skill is not installed (no {gen}). Install it as "
+               "reference/setup.md says, or set DECK_GEN_IMAGE to its folder. Nothing was split.")
+    log = Path(opts["--task-log"]).expanduser() if "--task-log" in opts else None
+    if log:
+        spent = logged_spend(log)
+        print(f"Spend so far in {log.name}: US${spent:.3f}", file=sys.stderr)
+        if cap is not None and spent + WORST_CASE_USD * n > cap:
+            refuse(f"This split could cost up to US${WORST_CASE_USD * n:.2f}, which would pass the "
+                   f"US${cap:.2f} cap. Nothing was called.")
+
+    # Stage inside the deck, so the move into art/ is a rename on one file system.
+    stage = Path(tempfile.mkdtemp(prefix=".layers-", dir=deck))
+    try:
+        src = Image.open(flat)
+        src.load()
+        src.save(stage / f"{name}.png")     # nb3 draws arrive as JPEG bytes; data-flat gets a real PNG
+        cmd = [sys.executable, str(gen), "--model", "nb3", "--quality", opts["--quality"],
+               "--size", nearest_ratio(*src.size), "--background", "transparent", "--all-results",
+               "--ref", str(stage / f"{name}.png"), "--prompt", SPLIT_PROMPT, "--out", str(stage / "raw.png")]
+        if log:
+            cmd += ["--task-log", str(log)]
+        print(f"Asking Nano Banana 3 for {n} layers ({opts['--quality']}, about US$0.20 at 2K)...", file=sys.stderr)
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        sys.stderr.write(r.stderr)
+        if r.returncode:
+            print(flat_markup(deck, flat))
+            print(f"gen-image failed (exit {r.returncode}), so the slide keeps the flat image. "
+                  "art/ is untouched.", file=sys.stderr)
+            sys.exit(EXIT_GEN_FAILED)
+        task = re.search(r"task (\S+) submitted", r.stderr)
+        usage_line = re.search(r"^usage: (.*)$", r.stderr, re.M)
+        try:
+            cost = json.loads(usage_line[1])["cost"]["usd"] if usage_line else None
+        except (ValueError, KeyError, TypeError):
+            cost = None
+        raw = sorted(stage.glob("raw-*.png"), key=lambda p: int(p.stem.split("-")[1]))
+        results = [Image.open(p) for p in raw]
+        numbers, reasons = check_split(src, results, n)
+        if reasons:
+            print(flat_markup(deck, flat))
+            print("The split failed the check, so the slide keeps the flat image. art/ is untouched.\n"
+                  + "\n".join(f"  - {x}" for x in reasons), file=sys.stderr)
+            sys.exit(EXIT_SPLIT_FAILED)
+        for k, p in enumerate(raw, 1):
+            results[k - 1].save(stage / f"{name}-layer-{k}.png")   # re-encoded, so every layer is a real PNG
+        manifest = {
+            "flat": f"art/{name}.png",
+            "layers": [f"art/{name}-layer-{k}.png" for k in range(1, n + 1)],
+            "sha256": {f"art/{f}": hashlib.sha256((stage / f).read_bytes()).hexdigest() for f in files[:-1]},
+            "size": list(src.size), "model": "nb3", "quality": opts["--quality"],
+            "task_id": task[1] if task else None, "cost_usd": cost, "composite": numbers,
+        }
+        (stage / files[-1]).write_text(json.dumps(manifest, indent=2) + "\n")
+        total = sum((stage / f).stat().st_size for f in files)
+        art.mkdir(exist_ok=True)
+        for f in files:                    # the manifest moves last: it marks a complete set
+            os.replace(stage / f, art / f)
+        print(stack_markup(name, src.size, results[-1]))
+        print(f"Split passed: mean difference {numbers['mean_difference']}, 99.5th percentile "
+              f"{numbers['p99_5_difference']}. Wrote {len(files)} files to {art}.", file=sys.stderr)
+        if total > SIZE_WARN:
+            print(f"Warning: this stack is {total / 1048576:.1f} MB, over 12 MB. The PowerPoint "
+                  "default, --layers flat, carries only the flat picture and avoids it.", file=sys.stderr)
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+
+
 def main(argv: list[str]) -> None:
+    if len(argv) >= 1 and argv[0] == "layers":
+        return layers_main(argv[1:])
     if len(argv) < 2 or argv[0] != "init":
         sys.exit(__doc__)
     theme = None

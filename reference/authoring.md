@@ -131,3 +131,58 @@ shown or hidden. Refusing to copy because nobody left a comment is how the other
 
 Skipping is directional: the runtime remembers whether the last move was forward or back, so a run
 of hidden slides is stepped over the way it was entered rather than trapping the presenter.
+
+## Living illustration
+
+**Use it for one illustration that carries a person or a place the room should feel is present.**
+A layer stack drifts slowly and its character breathes and sways while the slide is on screen. It
+adds no meaning to a diagram, a chart or an icon, so never split those.
+
+i) Finish the flat illustration first, in the deck's style, as for any slide.
+ii) Split it:
+
+        bin/deck layers <deck-dir> <flat-image> --name <stem>
+
+    `--name` is lower-case letters, digits and hyphens. Other flags: `--quality 1K|2K|4K` (default
+    `2K`; `1K` keeps a stack near 5 MB), `--force` replaces an existing stack of that name,
+    `--task-log <file>` passes gen-image's spend log through, and `--cap <usd>` refuses the call when
+    the logged spend plus this split's worst case (US$0.60) would pass the cap.
+iii) Paste the markup the command prints into the slide, set the stack's `width`, and write the
+     `aria-label`. The command never edits a slide.
+
+**Cost:** about US$0.20 per split at 2K (an estimate, from one measured split at US$0.202; one at 1K
+billed US$0.139).
+
+**What the command does.** It asks Nano Banana 3, through the `gen-image` companion skill, for four
+full-canvas layers back to front. It stages everything in a temporary folder inside the deck and runs
+the split check in Pillow at native size: four results, each the flat image's size, the first near
+opaque, the others with real alpha, and the layers composited in order must rebuild the flat image
+(mean difference under 3 and 99.5th percentile under 40, on 0 to 255). Only a passing set moves into
+`<deck>/art/`: `<stem>.png` (the flat image, the `data-flat` the PowerPoint export uses),
+`<stem>-layer-1.png` to `-4.png`, and `<stem>.layers.json` (hashes, model, task id, billed cost and
+the two composite numbers).
+
+| Exit | Meaning |
+|---|---|
+| 0 | The stack is in `art/` and its markup is printed. |
+| 1 | Refused, nothing called: an old deck, an existing stack, no `gen-image`, or the spend cap. |
+| 2 | Usage error, such as a bad `--name`. |
+| 3 | The split failed the check. The flat `<img>` markup is printed with the reasons; `art/` is untouched. |
+| 4 | gen-image failed. The flat markup is printed; `art/` is untouched. |
+
+**An old deck is refused.** A deck made before layer stacks has no layer CSS in its own `deck.css`
+(the marker `/* deck-layers v1 */`). The command prints the three `cp` commands that copy the engine
+in again. They overwrite any edits made to the deck's own copies, so check those first.
+
+**Finding gen-image.** The command looks in `~/.claude/skills/gen-image/`. Set `DECK_GEN_IMAGE` to
+another gen-image folder (for example a checkout with a newer version) to use that one instead.
+
+**Motion rules.**
+
+- The first layer is the back plate and never moves. Keep it first, and keep the layers back to
+  front: the PowerPoint export with `--layers stacked` follows that order.
+- The stack carries `data-ambient`, so `?motion` counts its loops as intended.
+- Never put `data-parallax` inside a stack: the layers have no overscan for a push.
+- PowerPoint gets the flat picture by default (`--layers flat`). A stack over 12 MB warns at split
+  time for this reason.
+- Drift and the character loops are in `slides/README.md` (*Idle drift*, *Character loops*).
