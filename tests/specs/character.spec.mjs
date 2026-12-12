@@ -18,16 +18,16 @@ const loopsOn = (id) => {
   };
 };
 
-test('the figure runs one combined loop and the blink runs its own, on the slide on screen only', async ({ page }) => {
+test('the figure runs breathe and sway as two loops and the blink runs its own, on the slide on screen only', async ({ page }) => {
   await open(page);
   expect(await page.evaluate(`(${loopsOn})('one')`)).toEqual({
-    figure: ['deck-breathe-sway'], blink: [['deck-blink', 5300]],
+    figure: ['deck-breathe', 'deck-sway'], blink: [['deck-blink', 5300]],
   });
   expect(await page.evaluate(`(${loopsOn})('two')`)).toEqual({ figure: [], blink: [] });
   await page.evaluate(() => document.querySelector('deck-stage').goTo(1));
   // Slide Two sets --deck-blink-period: 5.9s on its figure.
   await expect.poll(() => page.evaluate(`(${loopsOn})('two')`)).toEqual({
-    figure: ['deck-breathe-sway'], blink: [['deck-blink', 5900]],
+    figure: ['deck-breathe', 'deck-sway'], blink: [['deck-blink', 5900]],
   });
 });
 
@@ -41,22 +41,22 @@ test('at the sway extremes and the breathe peak the blink stays on the face', as
     fig.style.animation = 'none';
     const rest = vec();
     const out = [];
-    // [animation, period ms, the fractions of it that are a sway extreme or a breathe peak]
-    for (const [name, ms, at] of [['deck-breathe-sway', 9000, [0.25, 0.75]],
-                                  ['deck-sway', 7000, [0, 0.5]],
-                                  ['deck-breathe', 4500, [0.5]]]) {
-      fig.style.animation = `${name} ${ms}ms linear infinite paused`;
-      const [a] = fig.getAnimations();
-      for (const f of at) {
-        a.currentTime = ms * f;
-        // Where the face's own transform puts the rest offset: the overlay must be there.
-        const m = new DOMMatrix(getComputedStyle(fig).transform);
-        const want = [m.a * rest[0] + m.c * rest[1], m.b * rest[0] + m.d * rest[1]];
-        const got = vec();
-        const fr = face.getBoundingClientRect(), br = blink.getBoundingClientRect();
-        out.push({ name, f, moved: !m.isIdentity, off: Math.hypot(got[0] - want[0], got[1] - want[1]),
-          inside: br.left >= fr.left && br.right <= fr.right && br.top >= fr.top && br.bottom <= fr.bottom });
-      }
+    // Breathe owns `scale` (4.5s), sway owns `rotate` (7s). [sway fraction, breathe fraction]:
+    // each sway extreme alone, the breathe peak alone, and each sway extreme at a breathe peak.
+    fig.style.animation = 'deck-breathe 4500ms linear infinite paused, deck-sway 7000ms linear infinite paused';
+    const [breathe, sway] = fig.getAnimations();
+    for (const [s, b] of [[0, 0], [0.5, 0], [0.25, 0.5], [0, 0.5], [0.5, 0.5]]) {
+      sway.currentTime = 7000 * s;
+      breathe.currentTime = 4500 * b;
+      const cs = getComputedStyle(fig);
+      // Where the figure's own rotate then scale put the rest offset: the overlay must be there.
+      const m = new DOMMatrix().rotate(parseFloat(cs.rotate) || 0).scale(parseFloat(cs.scale) || 1);
+      const want = [m.a * rest[0] + m.c * rest[1], m.b * rest[0] + m.d * rest[1]];
+      const got = vec();
+      const fr = face.getBoundingClientRect(), br = blink.getBoundingClientRect();
+      out.push({ s, b, rotate: cs.rotate, scale: cs.scale, moved: !m.isIdentity,
+        off: Math.hypot(got[0] - want[0], got[1] - want[1]),
+        inside: br.left >= fr.left && br.right <= fr.right && br.top >= fr.top && br.bottom <= fr.bottom });
     }
     return out;
   });
@@ -83,4 +83,18 @@ test('the blink overlay shows for 100 to 140 ms in each period', async ({ page }
   });
   expect(shown).toBeGreaterThanOrEqual(100);
   expect(shown).toBeLessThanOrEqual(140);
+});
+
+test('an inline transform-origin on a figure overrides the bottom-centre default', async ({ page }) => {
+  await open(page);
+  const origins = await page.evaluate(() => {
+    const [one, two] = ['one', 'two'].map((id) => document.querySelector(`section[data-slide-id="${id}"] .deck-figure`));
+    two.style.transformOrigin = '48.2% 96%';
+    const px = (f) => getComputedStyle(f).transformOrigin.split(' ').map(parseFloat);
+    const box = (f) => [f.offsetWidth, f.offsetHeight];
+    return { one: px(one), oneBox: box(one), two: px(two), twoBox: box(two) };
+  });
+  const near = (got, want) => got.forEach((v, i) => expect(v).toBeCloseTo(want[i], 1));
+  near(origins.one, [origins.oneBox[0] * 0.5, origins.oneBox[1]]);
+  near(origins.two, [origins.twoBox[0] * 0.482, origins.twoBox[1] * 0.96]);
 });

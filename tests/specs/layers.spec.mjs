@@ -33,9 +33,10 @@ async function expectSettled(page) {
       if (!f) return null;
       const b = f.querySelector('.deck-blink');
       return { anims: [...f.getAnimations(), ...b.getAnimations()].length,
-        transform: getComputedStyle(f).transform, blink: getComputedStyle(b).opacity };
+        transform: getComputedStyle(f).transform, rotate: getComputedStyle(f).rotate,
+        scale: getComputedStyle(f).scale, blink: getComputedStyle(b).opacity };
     }, id);
-    if (fig) expect(fig, `slide ${id} figure`).toEqual({ anims: 0, transform: 'none', blink: '0' });
+    if (fig) expect(fig, `slide ${id} figure`).toEqual({ anims: 0, transform: 'none', rotate: 'none', scale: 'none', blink: '0' });
   }
 }
 
@@ -52,7 +53,7 @@ test('on the active slide every moving layer drifts; on an inactive slide none d
     return document.getAnimations().filter((a) => one.contains(a.effect.target))
       .map((a) => a.animationName).sort();
   });
-  expect(names).toEqual(['deck-blink', 'deck-breathe-sway', 'deck-drift', 'deck-drift', 'deck-drift']);
+  expect(names).toEqual(['deck-blink', 'deck-breathe', 'deck-drift', 'deck-drift', 'deck-drift', 'deck-sway']);
 });
 
 test('at every drift extreme each moving layer still covers its stack, even a narrow one', async ({ page }) => {
@@ -120,9 +121,9 @@ test('?motion counts the drift and the character loops as ambient, and every sli
   await page.goto(`${DECK}?motion`);
   const report = await page.locator('pre#motion-report').textContent({ timeout: 15000 });
   const line = (label) => report.split('\n').find((l) => l.includes(`${label}]`)) || '';
-  // One and Two: three drifting layers, the figure's breathe-sway and the blink.
-  expect(line('One')).toMatch(/ 5 ambient/);
-  expect(line('Two')).toMatch(/ 5 ambient/);
+  // One and Two: three drifting layers, the figure's breathe and sway, and the blink.
+  expect(line('One')).toMatch(/ 6 ambient/);
+  expect(line('Two')).toMatch(/ 6 ambient/);
   expect(line('Three')).toMatch(/ 2 ambient/);
   expect(report).not.toMatch(/LOOP|LATE/);
   expect(report).toContain('all presented slides settle by 7s');

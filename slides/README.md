@@ -288,8 +288,9 @@ and each one means something:
 - `deck-breathe`: scale 1 to 1.01 every 4.5s. The person is alive and calm,
   waiting with you.
 - `deck-sway`: rotate -0.6deg to 0.6deg every 7s about the feet. Weight
-  shifting, a person and not a cut-out. With `deck-breathe` too, the figure runs
-  one combined loop: a 9s sway over two 4.5s breaths.
+  shifting, a person and not a cut-out. With `deck-breathe` too, both run at
+  their own periods: breathe animates the `scale` property and sway the `rotate`
+  property, so neither touches `transform`.
 - `.deck-blink` present: the overlay shows for about 115ms once every
   `--deck-blink-period` (5.3s; set 4s to 7s per character on `.deck-figure`).
   The person is looking, not frozen.
