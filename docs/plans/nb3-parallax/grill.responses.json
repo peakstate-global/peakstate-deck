@@ -1,0 +1,47 @@
+{
+  "brief": "nb3-parallax-grill-2026-12",
+  "title": "Living slides: subtle parallax and character loops in peakstate-deck",
+  "exported": "2026-12-12T08:51:59.685Z",
+  "build": "5c2923ad8753",
+  "answers": [
+    {
+      "id": "Q1",
+      "question": "Q1 Should idle drift follow only time, or also the pointer?",
+      "resolved": true,
+      "ticked": false,
+      "answer": "a"
+    },
+    {
+      "id": "Q2",
+      "question": "Q2 In PowerPoint, should the layers stay as stacked pictures or flatten into one?",
+      "resolved": true,
+      "ticked": false,
+      "answer": "give me the option on export, stacked could make for very large files."
+    },
+    {
+      "id": "Q3",
+      "question": "Q3 Should the split happen once at authoring time, or on every build?",
+      "resolved": true,
+      "ticked": false,
+      "answer": "a"
+    },
+    {
+      "id": "Q4",
+      "question": "Q4 Should the blink loop be in this run?",
+      "resolved": true,
+      "ticked": false,
+      "answer": "a"
+    },
+    {
+      "id": "Q5",
+      "question": "Q5 How much may the run spend on image calls?",
+      "resolved": true,
+      "ticked": false,
+      "answer": "a"
+    }
+  ],
+  "comments": [],
+  "notes": [],
+  "edits": [],
+  "drafts": []
+}

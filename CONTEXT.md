@@ -14,3 +14,7 @@ One word, one meaning. Use these terms exactly in code comments, docs and ticket
 | **Companion skill** | A separate skill this one uses when it is installed (`narrative-arc`, `sourced`, `draft-eval`, `gen-image`, `peakstate-brief`). If one is missing, say so and continue. |
 | **Treatment** | A recurring slide shape (pull quote, stat wall, board, agenda, references, provenance, and so on), styled in `slides/deck.css`. A shape, never a brand mark. |
 | **Review layer** | `assets/deck-comments.js`: comments, stars, hides and notes on a built deck, returned as one JSON payload. |
+| **Layer stack** | A `.deck-layers` box holding three to six full-slide transparent PNGs (`.deck-layer`) that rebuild one flat illustration, named by its `data-flat`. Split once at authoring time. |
+| **Idle drift** | The slow loop that moves each layer of a stack by its `--depth` while the slide is still. Not push parallax, which moves layers only during a slide change. |
+| **Character loop** | A small ambient loop on a character layer: breathe, sway or blink. |
+| **Settled frame** | What a slide shows with all motion stopped: print, `?export`, `?audit` and reduced motion. For a layer stack, it matches the flat illustration. |
