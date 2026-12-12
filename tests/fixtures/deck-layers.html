@@ -13,6 +13,7 @@
 </head>
 <body>
 <!-- Two slides with a four-layer stack each (layers made by layers/make-layers.py),
+     the front one a character with breathe, sway and a blink overlay,
      and a third with a stack beside one real overflow the audit must still see. -->
 <deck-stage design-width="1920" design-height="1080">
   <section data-slide-id="one" data-screen-label="One">
@@ -20,7 +21,12 @@
       <img class="deck-layer" style="--depth:0" src="layers/scene-layer-1.png" alt="">
       <img class="deck-layer" style="--depth:0.33" src="layers/scene-layer-2.png" alt="">
       <img class="deck-layer" style="--depth:0.67" src="layers/scene-layer-3.png" alt="">
-      <img class="deck-layer" style="--depth:1" src="layers/scene-layer-4.png" alt="">
+      <div class="deck-layer deck-character" style="--depth:1">
+        <div class="deck-figure deck-breathe deck-sway">
+          <img src="layers/scene-layer-4.png" alt="">
+          <img class="deck-blink" src="layers/scene-blink.png" alt="" style="left:65.625%; top:40%; width:3.75%">
+        </div>
+      </div>
     </div>
   </section>
   <section data-slide-id="two" data-screen-label="Two">
@@ -28,7 +34,12 @@
       <img class="deck-layer" style="--depth:0" src="layers/scene-layer-1.png" alt="">
       <img class="deck-layer" style="--depth:0.33" src="layers/scene-layer-2.png" alt="">
       <img class="deck-layer" style="--depth:0.67" src="layers/scene-layer-3.png" alt="">
-      <img class="deck-layer" style="--depth:1" src="layers/scene-layer-4.png" alt="">
+      <div class="deck-layer deck-character" style="--depth:1">
+        <div class="deck-figure deck-breathe deck-sway" style="--deck-blink-period:5.9s">
+          <img src="layers/scene-layer-4.png" alt="">
+          <img class="deck-blink" src="layers/scene-blink.png" alt="" style="left:65.625%; top:40%; width:3.75%">
+        </div>
+      </div>
     </div>
   </section>
   <section data-slide-id="three" data-screen-label="Three">

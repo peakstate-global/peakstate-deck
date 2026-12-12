@@ -1,7 +1,8 @@
 """Write the flat-colour layer stack the layer-stack fixture deck uses.
 
 Four full-canvas PNGs, back to front (sky, far ground, near ground, a
-character block), and the flat picture they composite to. Standard library
+character block), the flat picture they composite to, and a small blink
+overlay (a dark bar for the eyes, cropped to its own box). Standard library
 only, so anyone can re-run it:
 
     python3 tests/fixtures/layers/make-layers.py
@@ -23,11 +24,12 @@ LAYERS = [
 
 
 def png(path, pixels):
+    h, w = len(pixels), len(pixels[0])
     rows = b''.join(b'\x00' + bytes(c for px in row for c in px) for row in pixels)
     chunk = lambda tag, data: (struct.pack('>I', len(data)) + tag + data +
                                struct.pack('>I', zlib.crc32(tag + data)))
     path.write_bytes(b'\x89PNG\r\n\x1a\n' +
-                     chunk(b'IHDR', struct.pack('>IIBBBBB', W, H, 8, 6, 0, 0, 0)) +
+                     chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 6, 0, 0, 0)) +
                      chunk(b'IDAT', zlib.compress(rows, 9)) + chunk(b'IEND', b''))
 
 
@@ -41,3 +43,6 @@ for k, (rgb, (x0, y0, x1, y1)) in enumerate(LAYERS, 1):
             if inside(x, y):
                 flat[y][x] = rgb + (255,)
 png(HERE / 'scene.png', flat)
+
+# Blink: 6 x 2 px at (105, 36) on the canvas, so left 65.625%, top 40%, width 3.75%.
+png(HERE / 'scene-blink.png', [[(0x1E, 0x1E, 0x1E, 255)] * 6 for _ in range(2)])
