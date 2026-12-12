@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<title>Layer stack test deck · peakstate-deck fixtures</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- The shipped deck.css, so the layer rules under test are the real ones. -->
+<link rel="stylesheet" href="/default/deck.css">
+<style>
+  .deck-layers { width: 1280px; }
+  .too-wide { width: 2100px; height: 40px; }
+</style>
+</head>
+<body>
+<!-- Two slides with a four-layer stack each (layers made by layers/make-layers.py),
+     the front one a character with breathe, sway and a blink overlay,
+     and a third with a stack beside one real overflow the audit must still see. -->
+<deck-stage design-width="1920" design-height="1080">
+  <section data-slide-id="one" data-screen-label="One">
+    <div class="deck-layers" data-ambient data-flat="layers/scene.png" style="aspect-ratio: 16 / 9" role="img" aria-label="A block figure on a green hill under a blue sky">
+      <img class="deck-layer" style="--depth:0" src="layers/scene-layer-1.png" alt="">
+      <img class="deck-layer" style="--depth:0.33" src="layers/scene-layer-2.png" alt="">
+      <img class="deck-layer" style="--depth:0.67" src="layers/scene-layer-3.png" alt="">
+      <div class="deck-layer deck-character" style="--depth:1">
+        <div class="deck-figure deck-breathe deck-sway">
+          <img src="layers/scene-layer-4.png" alt="">
+          <img class="deck-blink" src="layers/scene-blink.png" alt="" style="left:65.625%; top:40%; width:3.75%">
+        </div>
+      </div>
+    </div>
+  </section>
+  <section data-slide-id="two" data-screen-label="Two">
+    <div class="deck-layers" data-ambient data-flat="layers/scene.png" style="aspect-ratio: 16 / 9" role="img" aria-label="A block figure on a green hill under a blue sky">
+      <img class="deck-layer" style="--depth:0" src="layers/scene-layer-1.png" alt="">
+      <img class="deck-layer" style="--depth:0.33" src="layers/scene-layer-2.png" alt="">
+      <img class="deck-layer" style="--depth:0.67" src="layers/scene-layer-3.png" alt="">
+      <div class="deck-layer deck-character" style="--depth:1">
+        <div class="deck-figure deck-breathe deck-sway" style="--deck-blink-period:5.9s">
+          <img src="layers/scene-layer-4.png" alt="">
+          <img class="deck-blink" src="layers/scene-blink.png" alt="" style="left:65.625%; top:40%; width:3.75%">
+        </div>
+      </div>
+    </div>
+  </section>
+  <section data-slide-id="three" data-screen-label="Three">
+    <div class="deck-layers" data-ambient data-flat="layers/scene.png" style="aspect-ratio: 16 / 9; width: 640px" role="img" aria-label="A block figure on a green hill under a blue sky">
+      <img class="deck-layer" style="--depth:0" src="layers/scene-layer-1.png" alt="">
+      <img class="deck-layer" style="--depth:1" src="layers/scene-layer-4.png" alt="">
+      <!-- An opaque layer that reaches every edge, drifting at full depth in a narrow
+           stack: the overscan must hide its edges at every drift extreme. -->
+      <img class="deck-layer" style="--depth:1" src="layers/scene-layer-1.png" alt="">
+    </div>
+    <div class="too-wide">wider than the slide</div>
+  </section>
+</deck-stage>
+<script src="deck-stage.js"></script>
+<script src="deck-tools.js"></script>
+</body>
+</html>

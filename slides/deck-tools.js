@@ -133,7 +133,18 @@
                                               ? '!!' + el.dataset.pptxSplit : null });
         if (!boxed && bl && !bt) add('rule', el, { border: cs.borderLeftColor, borderW: bl, edge: 'left' });
       });
+      /* A layer stack is one item, not one per picture: the flat composite and the
+         ordered base layers. .deck-blink is a CSS-hidden overlay and never exports. */
+      slide.querySelectorAll('.deck-layers').forEach(function (el) {
+        var layers = [];
+        el.querySelectorAll('.deck-layer').forEach(function (l) {
+          var imgs = l.tagName === 'IMG' ? [l] : Array.prototype.slice.call(l.querySelectorAll('img:not(.deck-blink)'));
+          imgs.forEach(function (im) { layers.push(im.getAttribute('src')); });
+        });
+        add('layer-stack', el, { flat: el.getAttribute('data-flat'), layers: layers });
+      });
       slide.querySelectorAll('svg, img').forEach(function (el) {
+        if (el.closest('.deck-layers')) return;
         var extra = el.tagName === 'IMG' ? { src: el.getAttribute('src') } : { svg: el.outerHTML };
         extra.brand = (el.closest('[data-pptx-brand]') || {}).dataset
           ? el.closest('[data-pptx-brand]').dataset.pptxBrand : null;
@@ -347,7 +358,10 @@
         if (b > maxB) { maxB = b; culprit = el.tagName.toLowerCase() + '.' + (el.className || '?'); }
         if (rr > maxR) maxR = rr;
         var ov = getComputedStyle(el).overflow;
-        if (ov !== 'visible' && el.scrollHeight - el.clientHeight > 1 && el.clientHeight > 0) {
+        // A layer stack clips its layers on purpose (they overscan while they
+        // drift), so it is never squashed. Exempt by class, and nothing wider.
+        if (ov !== 'visible' && el.scrollHeight - el.clientHeight > 1 && el.clientHeight > 0 &&
+            !el.classList.contains('deck-layers')) {
           bad++;
           out.push('   ! squashed ' + el.tagName.toLowerCase() + '.' + el.className +
                    ' content=' + el.scrollHeight + ' box=' + el.clientHeight);

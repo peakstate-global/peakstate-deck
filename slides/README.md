@@ -266,6 +266,41 @@ past the top and bottom edges (`top: -70%; bottom: -70%` at 0.3) or the slide
 shows a gap. Give the same background to two neighbouring slides and the change
 reads as a camera moving through one scene.
 
+**Idle drift.** A layer stack (`.deck-layers` holding full-canvas `.deck-layer`
+PNGs, each with a `--depth` from 0 to 1) drifts slowly while its slide is on
+screen: every layer after the first moves round a small ellipse, nearer layers
+further, up to `--deck-drift-max` (8px) once every `--deck-drift-period` (24s).
+Travel never passes 0.5% of the stack, so a narrow stack drifts less and never
+shows a layer edge.
+Mark the stack `data-ambient` so `?motion` counts the loop as intended. Print,
+`?export`, `?audit` and reduced motion show the still stack, which matches the
+flat picture. Idle drift is not parallax: parallax moves a layer during a push,
+and drift moves it while the slide stands still. Never combine them on a stack:
+a `data-parallax` layer inside `.deck-layers` needs overscan the generated
+layers do not have.
+
+**Character loops.** The front layer of a stack can be a character: a
+`div.deck-layer.deck-character` holding one `div.deck-figure`, which holds the
+character `img` and, optionally, an `img.deck-blink` overlay placed with inline
+`left`, `top` and `width` in percent. Classes on `.deck-figure` pick the loops,
+and each one means something:
+
+- `deck-breathe`: scale 1 to 1.01 every 4.5s. The person is alive and calm,
+  waiting with you.
+- `deck-sway`: rotate -0.6deg to 0.6deg every 7s about the feet. Weight
+  shifting, a person and not a cut-out. With `deck-breathe` too, both run at
+  their own periods: breathe animates the `scale` property and sway the `rotate`
+  property, so neither touches `transform`.
+- `.deck-blink` present: the overlay shows for about 115ms once every
+  `--deck-blink-period` (5.3s; set 4s to 7s per character on `.deck-figure`).
+  The person is looking, not frozen.
+
+The loops move `.deck-figure`, never the character `img`, so the blink stays on
+the face. They pivot on the bottom centre (`transform-origin: 50% 100%`); an
+inline `transform-origin` on `.deck-figure` moves the pivot to the character's
+feet. Like the drift, they run on the slide on screen only and stop for print,
+`?export`, `?audit` and reduced motion, where the overlay is hidden.
+
 ## Slides a delivery does not use
 
 Mark them in the generator rather than deleting them:

@@ -131,3 +131,86 @@ shown or hidden. Refusing to copy because nobody left a comment is how the other
 
 Skipping is directional: the runtime remembers whether the last move was forward or back, so a run
 of hidden slides is stepped over the way it was entered rather than trapping the presenter.
+
+## Living illustration
+
+**Use it for one illustration that carries a person or a place the room should feel is present.**
+A layer stack drifts slowly and its character breathes and sways while the slide is on screen. It
+adds no meaning to a diagram, a chart or an icon, so never split those.
+
+i) Finish the flat illustration first, in the deck's style, as for any slide.
+ii) Split it:
+
+        bin/deck layers <deck-dir> <flat-image> --name <stem>
+
+    `--name` is lower-case letters, digits and hyphens. Other flags: `--quality 1K|2K|4K`,
+    `--force` replaces an existing stack of that name, `--task-log <file>` passes gen-image's spend
+    log through, and `--cap <usd>` refuses the call when the logged spend plus this split's worst
+    case (US$0.60 at 1K or 2K) would pass the cap. No 4K price is recorded, so `--cap` refuses 4K.
+
+    **The flat's size sets the quality.** Nano Banana 3 returns the layers at its own size for the
+    quality, and the split check needs them at the flat's size. The sizes known so far are
+    1344 x 756 (1K) and 2720 x 1530 (2K), both 16:9. With no `--quality`, the command picks the
+    quality that matches the flat's size. It refuses with exit 1, before any paid call, when the
+    flat matches no known size, or when an explicit `--quality` cannot give the flat's size. Draw
+    the flat with nb3 at the quality you want (a 1K flat keeps a stack near 5 MB), or resize it to a
+    known size.
+iii) Paste the markup the command prints into the slide, set the stack's `width`, and write the
+     `aria-label`. The command never edits a slide.
+
+**Cost:** about US$0.20 per split at 2K (an estimate, from one measured split at US$0.202; one at 1K
+billed US$0.139).
+
+**What the command does.** It asks Nano Banana 3, through the `gen-image` companion skill, for four
+full-canvas layers back to front. It stages everything in a temporary folder inside the deck and runs
+the split check in Pillow at native size: four results, each the flat image's size, the first near
+opaque, the others with real alpha, and the layers composited in order must rebuild the flat image
+(mean difference under 3 and 99.5th percentile under 40, on 0 to 255). Only a passing set moves into
+`<deck>/art/`: `<stem>.png` (the flat image, the `data-flat` the PowerPoint export uses),
+`<stem>-layer-1.png` to `-4.png`, and `<stem>.layers.json` (hashes, model, task id, billed cost and
+the two composite numbers).
+
+| Exit | Meaning |
+|---|---|
+| 0 | The stack is in `art/` and its markup is printed. |
+| 1 | Refused, nothing called: an old deck, an existing stack, a flat at no known nb3 size or a `--quality` that does not match it, no `gen-image`, or the spend cap. |
+| 2 | Usage error, such as a bad `--name`. |
+| 3 | The split failed the check. The flat `<img>` markup is printed with the reasons; `art/` is untouched. |
+| 4 | gen-image failed. The flat markup is printed; `art/` is untouched. |
+| 5 | `--blink` found no blink. The stack (new or existing) is in `art/`, its breathe-and-sway markup is printed with the reasons, and no blink was written. |
+
+**A blink (optional).** Add `--blink` to give the character a blink. On a stack already in `art/`,
+it adds the blink to that stack with no new split (`--force` replaces an existing blink). It asks
+Nano Banana 3 for the character layer with the eyes closed, diffs the edit against the layer (a
+channel, alpha included, moved by more than 24; colour hidden under alpha 0 in both is ignored), keeps changed areas of at least 20 px that touch
+the character, and crops the edit to their bounding box, so nothing outside the box can jump. The
+blink is kept only when the box is non-empty, under 3% of the layer, and inside the top 40% of the
+character's alpha box. If the first edit changes too much, one mask edit (white over that head band)
+follows; two edits at most, about US$0.05 each (an estimate; one 1K edit billed US$0.035).
+**The mask edit is unverified and fails at the API today.** The one real try sent a 1344 x 756
+black-and-white mask as `mask_url`, the field and format Evolink's Nano Banana 3 docs name, and got
+`invalid_parameters` "Image dimensions out of range". The mask is now a greyscale PNG; no call has
+tested that, so expect the mask edit to fail and the plain edit to be the one that counts. A kept
+blink is `art/<stem>-blink.png`, recorded in the manifest, and the markup carries its box and a
+`--deck-blink-period` between 4 s and 7 s fixed by the stem. **Then look:** the command writes a
+before and after sheet (`--blink-check <png>`, by default in the temp folder). Keep the blink only
+if the eyes are open in one and closed in the other and nothing else changed; otherwise delete the
+`.deck-blink` line, and the character keeps breathe and sway. A `--force` re-split, or a
+`--force --blink` that fails, deletes the old `art/<stem>-blink.png` and its manifest entry.
+
+**An old deck is refused.** A deck made before layer stacks has no layer CSS in its own `deck.css`
+(the marker `/* deck-layers v1 */`). The command prints the three `cp` commands that copy the engine
+in again. They overwrite any edits made to the deck's own copies, so check those first.
+
+**Finding gen-image.** The command looks in `~/.claude/skills/gen-image/`. Set `DECK_GEN_IMAGE` to
+another gen-image folder (for example a checkout with a newer version) to use that one instead.
+
+**Motion rules.**
+
+- The first layer is the back plate and never moves. Keep it first, and keep the layers back to
+  front: the PowerPoint export with `--layers stacked` follows that order.
+- The stack carries `data-ambient`, so `?motion` counts its loops as intended.
+- Never put `data-parallax` inside a stack: the layers have no overscan for a push.
+- PowerPoint gets the flat picture by default (`--layers flat`). A stack over 12 MB warns at split
+  time for this reason.
+- Drift and the character loops are in `slides/README.md` (*Idle drift*, *Character loops*).
