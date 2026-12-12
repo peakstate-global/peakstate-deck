@@ -73,6 +73,20 @@ appears twice and the copies overlap.
 **A split shape is a fragment, never a paragraph.** PowerPoint measures type wider than the browser,
 so a box cut to the browser's width breaks a fragment mid-line. Fragments get slack and never wrap.
 
+## Layer stacks
+
+A `.deck-layers` stack exports as pictures, never as the CSS drift. `--layers flat` (the default)
+puts one picture where the stack sits: the stack's `data-flat` illustration. `--layers stacked`
+puts one picture per base layer, in stack order, so a person can move the layers in PowerPoint.
+The blink overlay never exports in either mode.
+
+    python3 slides/export-pptx.py --deck /abs/path/to/index.html --layers stacked
+
+Flat is the default because four 2K RGBA PNGs make a large file. The two modes write different
+names, so one never overwrites the other: `<deck>-editable.pptx` for flat and
+`<deck>-editable-stacked.pptx` for stacked. A stack with no `data-flat` file stops a flat export,
+and the error names the slide and the path.
+
 ## SVG
 
 An inline `<use href="#id">` renders as **nothing** in a file of its own. Copying the symbol in is

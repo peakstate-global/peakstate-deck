@@ -133,7 +133,18 @@
                                               ? '!!' + el.dataset.pptxSplit : null });
         if (!boxed && bl && !bt) add('rule', el, { border: cs.borderLeftColor, borderW: bl, edge: 'left' });
       });
+      /* A layer stack is one item, not one per picture: the flat composite and the
+         ordered base layers. .deck-blink is a CSS-hidden overlay and never exports. */
+      slide.querySelectorAll('.deck-layers').forEach(function (el) {
+        var layers = [];
+        el.querySelectorAll('.deck-layer').forEach(function (l) {
+          var imgs = l.tagName === 'IMG' ? [l] : Array.prototype.slice.call(l.querySelectorAll('img:not(.deck-blink)'));
+          imgs.forEach(function (im) { layers.push(im.getAttribute('src')); });
+        });
+        add('layer-stack', el, { flat: el.getAttribute('data-flat'), layers: layers });
+      });
       slide.querySelectorAll('svg, img').forEach(function (el) {
+        if (el.closest('.deck-layers')) return;
         var extra = el.tagName === 'IMG' ? { src: el.getAttribute('src') } : { svg: el.outerHTML };
         extra.brand = (el.closest('[data-pptx-brand]') || {}).dataset
           ? el.closest('[data-pptx-brand]').dataset.pptxBrand : null;
