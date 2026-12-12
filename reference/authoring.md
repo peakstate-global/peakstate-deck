@@ -177,6 +177,26 @@ the two composite numbers).
 | 2 | Usage error, such as a bad `--name`. |
 | 3 | The split failed the check. The flat `<img>` markup is printed with the reasons; `art/` is untouched. |
 | 4 | gen-image failed. The flat markup is printed; `art/` is untouched. |
+| 5 | `--blink` found no blink. The stack (new or existing) is in `art/`, its breathe-and-sway markup is printed with the reasons, and no blink was written. |
+
+**A blink (optional).** Add `--blink` to give the character a blink. On a stack already in `art/`,
+it adds the blink to that stack with no new split (`--force` replaces an existing blink). It asks
+Nano Banana 3 for the character layer with the eyes closed, diffs the edit against the layer (a
+channel, alpha included, moved by more than 24; colour hidden under alpha 0 in both is ignored), keeps changed areas of at least 20 px that touch
+the character, and crops the edit to their bounding box, so nothing outside the box can jump. The
+blink is kept only when the box is non-empty, under 3% of the layer, and inside the top 40% of the
+character's alpha box. If the first edit changes too much, one mask edit (white over that head band)
+follows; two edits at most, about US$0.05 each (an estimate; one 1K edit billed US$0.035).
+**The mask edit is unverified and fails at the API today.** The one real try sent a 1344 x 756
+black-and-white mask as `mask_url`, the field and format Evolink's Nano Banana 3 docs name, and got
+`invalid_parameters` "Image dimensions out of range". The mask is now a greyscale PNG; no call has
+tested that, so expect the mask edit to fail and the plain edit to be the one that counts. A kept
+blink is `art/<stem>-blink.png`, recorded in the manifest, and the markup carries its box and a
+`--deck-blink-period` between 4 s and 7 s fixed by the stem. **Then look:** the command writes a
+before and after sheet (`--blink-check <png>`, by default in the temp folder). Keep the blink only
+if the eyes are open in one and closed in the other and nothing else changed; otherwise delete the
+`.deck-blink` line, and the character keeps breathe and sway. A `--force` re-split, or a
+`--force --blink` that fails, deletes the old `art/<stem>-blink.png` and its manifest entry.
 
 **An old deck is refused.** A deck made before layer stacks has no layer CSS in its own `deck.css`
 (the marker `/* deck-layers v1 */`). The command prints the three `cp` commands that copy the engine

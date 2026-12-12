@@ -24,5 +24,23 @@
   "composite": {
     "mean_difference": 1.696,
     "p99_5_difference": 10
+  },
+  "blink": {
+    "file": "art/lookout-blink.png",
+    "sha256": "aa524bc6ad6ed269505e69c92325f1e1228431b9541be68eda4b8d840afe16c0",
+    "box_px": [
+      893,
+      197,
+      932,
+      208
+    ],
+    "period": "6.5s",
+    "edits": [
+      {
+        "task_id": "task-unified-1797069858-czarf92x",
+        "cost_usd": 0.035,
+        "edit": "plain"
+      }
+    ]
   }
 }
