@@ -347,7 +347,10 @@
         if (b > maxB) { maxB = b; culprit = el.tagName.toLowerCase() + '.' + (el.className || '?'); }
         if (rr > maxR) maxR = rr;
         var ov = getComputedStyle(el).overflow;
-        if (ov !== 'visible' && el.scrollHeight - el.clientHeight > 1 && el.clientHeight > 0) {
+        // A layer stack clips its layers on purpose (they overscan while they
+        // drift), so it is never squashed. Exempt by class, and nothing wider.
+        if (ov !== 'visible' && el.scrollHeight - el.clientHeight > 1 && el.clientHeight > 0 &&
+            !el.classList.contains('deck-layers')) {
           bad++;
           out.push('   ! squashed ' + el.tagName.toLowerCase() + '.' + el.className +
                    ' content=' + el.scrollHeight + ' box=' + el.clientHeight);
