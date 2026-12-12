@@ -27,6 +27,15 @@ async function expectSettled(page) {
       expect(l.transform, `slide ${id} depth ${l.depth}`).toBe('none');
       expect(l.onStack, `slide ${id} depth ${l.depth}`).toBe(true);
     }
+    // The character: no loop, no transform, the blink overlay hidden.
+    const fig = await page.evaluate((id) => {
+      const f = document.querySelector(`section[data-slide-id="${id}"] .deck-figure`);
+      if (!f) return null;
+      const b = f.querySelector('.deck-blink');
+      return { anims: [...f.getAnimations(), ...b.getAnimations()].length,
+        transform: getComputedStyle(f).transform, blink: getComputedStyle(b).opacity };
+    }, id);
+    if (fig) expect(fig, `slide ${id} figure`).toEqual({ anims: 0, transform: 'none', blink: '0' });
   }
 }
 
@@ -37,6 +46,13 @@ test('on the active slide every moving layer drifts; on an inactive slide none d
   expect(one.map((l) => l.anims)).toEqual([[], ['deck-drift'], ['deck-drift'], ['deck-drift']]);
   const two = await page.evaluate(`(${layersOn})('two')`);
   expect(two.every((l) => l.anims.length === 0)).toBe(true);
+  // Every loop on the live slide, by name: nothing else runs there.
+  const names = await page.evaluate(() => {
+    const one = document.querySelector('section[data-slide-id="one"]');
+    return document.getAnimations().filter((a) => one.contains(a.effect.target))
+      .map((a) => a.animationName).sort();
+  });
+  expect(names).toEqual(['deck-blink', 'deck-breathe-sway', 'deck-drift', 'deck-drift', 'deck-drift']);
 });
 
 test('at every drift extreme each moving layer still covers its stack, even a narrow one', async ({ page }) => {
@@ -100,12 +116,13 @@ test('?audit reports the real overflow beside a stack and nothing for the stacks
   expect(report).toContain('1 PROBLEM(S)');
 });
 
-test('?motion counts the drift as ambient, one per moving layer, and every slide settles', async ({ page }) => {
+test('?motion counts the drift and the character loops as ambient, and every slide settles', async ({ page }) => {
   await page.goto(`${DECK}?motion`);
   const report = await page.locator('pre#motion-report').textContent({ timeout: 15000 });
   const line = (label) => report.split('\n').find((l) => l.includes(`${label}]`)) || '';
-  expect(line('One')).toMatch(/ 3 ambient/);
-  expect(line('Two')).toMatch(/ 3 ambient/);
+  // One and Two: three drifting layers, the figure's breathe-sway and the blink.
+  expect(line('One')).toMatch(/ 5 ambient/);
+  expect(line('Two')).toMatch(/ 5 ambient/);
   expect(line('Three')).toMatch(/ 2 ambient/);
   expect(report).not.toMatch(/LOOP|LATE/);
   expect(report).toContain('all presented slides settle by 7s');

@@ -381,6 +381,52 @@ img.deck-layer { object-fit: fill; }
 :is(deck-stage > section[data-deck-active], deck-stage > section.deck-pushing) .deck-layer:not(:first-child) {
   animation: deck-drift var(--deck-drift-period) ease-in-out calc(var(--depth, 0) * -9s) infinite;
 }
+/* ── layer stacks: character loops ───────────────────────────────────────
+   The character layer (.deck-layer.deck-character) holds one .deck-figure: the
+   character image and its blink overlay. Drift owns transform on the layer;
+   the loops own transform on the figure, one level in, so the overlay rides
+   with the face by construction. Never put a loop on the character img.
+   Meanings (the motion rules want one per loop):
+   - deck-breathe: scale 1 to 1.01 every 4.5s. The person is alive and calm,
+     waiting with you.
+   - deck-sway: rotate -0.6deg to 0.6deg every 7s about the feet. Weight
+     shifting, a person and not a cut-out.
+   - deck-blink (the overlay): eyes shut for about 115ms once a
+     --deck-blink-period (5.3s). The person is looking, not frozen.
+   Breathe and sway both animate transform, so a figure with both runs one
+   combined set, deck-breathe-sway. */
+:root { --deck-blink-period: 5.3s; }
+.deck-figure { position: absolute; inset: 0; transform-origin: 50% 100%; }
+.deck-figure img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.deck-figure .deck-blink { inset: auto; height: auto; opacity: 0; }
+@keyframes deck-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.01); } }
+@keyframes deck-sway { 0%, 100% { transform: rotate(-0.6deg); } 50% { transform: rotate(0.6deg); } }
+/* One sway (9s) to two breaths (4.5s each): the loop must close, and 7s does
+   not divide into 4.5s breaths. Sine samples, run linear.
+   ponytail: 8 segments; add samples if a kink ever shows at a larger amplitude. */
+@keyframes deck-breathe-sway {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  12.5% { transform: rotate(0.424deg) scale(1.005); }
+  25% { transform: rotate(0.6deg) scale(1.01); }
+  37.5% { transform: rotate(0.424deg) scale(1.005); }
+  50% { transform: rotate(0deg) scale(1); }
+  62.5% { transform: rotate(-0.424deg) scale(1.005); }
+  75% { transform: rotate(-0.6deg) scale(1.01); }
+  87.5% { transform: rotate(-0.424deg) scale(1.005); }
+}
+@keyframes deck-blink { 0%, 97.7% { opacity: 0; } 97.8%, 99.9% { opacity: 1; } 100% { opacity: 0; } }
+:is(deck-stage > section[data-deck-active], deck-stage > section.deck-pushing) .deck-figure.deck-breathe {
+  animation: deck-breathe 4.5s ease-in-out infinite;
+}
+:is(deck-stage > section[data-deck-active], deck-stage > section.deck-pushing) .deck-figure.deck-sway {
+  animation: deck-sway 7s ease-in-out infinite;
+}
+:is(deck-stage > section[data-deck-active], deck-stage > section.deck-pushing) .deck-figure.deck-breathe.deck-sway {
+  animation: deck-breathe-sway 9s linear infinite;
+}
+:is(deck-stage > section[data-deck-active], deck-stage > section.deck-pushing) .deck-figure .deck-blink {
+  animation: deck-blink var(--deck-blink-period) linear infinite;
+}
 /* The settled frame: print, ?export, ?audit (data-builds-all) and reduced motion. */
 html[data-builds-all] :is(.deck-layer, .deck-figure, .deck-blink) { animation: none !important; }
 @media print { :is(.deck-layer, .deck-figure, .deck-blink) { animation: none !important; } }

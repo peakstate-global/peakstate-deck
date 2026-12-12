@@ -279,6 +279,27 @@ and drift moves it while the slide stands still. Never combine them on a stack:
 a `data-parallax` layer inside `.deck-layers` needs overscan the generated
 layers do not have.
 
+**Character loops.** The front layer of a stack can be a character: a
+`div.deck-layer.deck-character` holding one `div.deck-figure`, which holds the
+character `img` and, optionally, an `img.deck-blink` overlay placed with inline
+`left`, `top` and `width` in percent. Classes on `.deck-figure` pick the loops,
+and each one means something:
+
+- `deck-breathe`: scale 1 to 1.01 every 4.5s. The person is alive and calm,
+  waiting with you.
+- `deck-sway`: rotate -0.6deg to 0.6deg every 7s about the feet. Weight
+  shifting, a person and not a cut-out. With `deck-breathe` too, the figure runs
+  one combined loop: a 9s sway over two 4.5s breaths.
+- `.deck-blink` present: the overlay shows for about 115ms once every
+  `--deck-blink-period` (5.3s; set 4s to 7s per character on `.deck-figure`).
+  The person is looking, not frozen.
+
+The loops move `.deck-figure`, never the character `img`, so the blink stays on
+the face. They pivot on the bottom centre (`transform-origin: 50% 100%`); an
+inline `transform-origin` on `.deck-figure` moves the pivot to the character's
+feet. Like the drift, they run on the slide on screen only and stop for print,
+`?export`, `?audit` and reduced motion, where the overlay is hidden.
+
 ## Slides a delivery does not use
 
 Mark them in the generator rather than deleting them:
