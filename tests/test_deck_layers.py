@@ -217,6 +217,52 @@ def test_blink_in_the_head_band_is_kept():
 
 
 
+def test_noise_under_alpha_zero_is_not_change():
+    """nb3 fills fully transparent pixels with random colour; a bar at the character's edge must
+    not connect to that invisible noise and blow the box up to the whole layer."""
+    import json
+    from PIL import Image
+    edge = blink_edit("edge", (840, 302, 889, 318))     # 50 x 17, on the block's left edge
+    im = Image.open(edge).convert("RGBA")
+    noise = Image.frombytes("RGB", im.size, os.urandom(im.width * im.height * 3)).convert("RGBA")
+    noise.putalpha(0)
+    opaque = im.getchannel("A").point(lambda v: 255 if v else 0)
+    Image.composite(im, noise, opaque).save(FIX / "edge-noise.png")
+    with tempfile.TemporaryDirectory() as t:
+        root = Path(t)
+        d = deck(root)
+        r = run(root, d, FIX / "scene.png", "--name", "scene", "--blink",
+                blinks=[FIX / "edge-noise.png"])
+        assert r.returncode == 0, r.stderr
+        m = json.loads((d / "art" / "scene.layers.json").read_text())
+        assert m["blink"]["box_px"] == [840, 302, 890, 319], m["blink"]
+
+
+def test_stale_blink_is_deleted():
+    import json
+    with tempfile.TemporaryDirectory() as t:
+        root = Path(t)
+        d = deck(root)
+        blink, mpath = d / "art" / "scene-blink.png", d / "art" / "scene.layers.json"
+        assert run(root, d, FIX / "scene.png", "--name", "scene", "--blink",
+                   blinks=[blink_edit("eyes", EYES)]).returncode == 0
+        assert blink.is_file()
+        # A failed --force --blink deletes the old blink and its manifest entry.
+        (root / "gen-image" / "calls.txt").unlink()
+        r = run(root, d, FIX / "scene.png", "--name", "scene", "--blink", "--force",
+                blinks=[blink_edit("same")])
+        assert r.returncode == 5, r.stderr
+        assert not blink.exists() and "blink" not in json.loads(mpath.read_text())
+        # A --force re-split deletes a blink of the old stack.
+        (root / "gen-image" / "calls.txt").unlink()
+        assert run(root, d, FIX / "scene.png", "--name", "scene", "--blink", "--force",
+                   blinks=[blink_edit("eyes", EYES)]).returncode == 0
+        assert blink.is_file()
+        r = run(root, d, FIX / "scene.png", "--name", "scene", "--force")
+        assert r.returncode == 0, r.stderr
+        assert not blink.exists() and "blink" not in json.loads(mpath.read_text())
+
+
 WHOLE = (840, 252, 973, 629)           # the whole character: 5% of the layer, past the head band
 FEET = (882, 560, 931, 576)            # small, but at the feet
 

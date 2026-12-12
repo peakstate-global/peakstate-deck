@@ -380,8 +380,14 @@ def blink_region(before, after) -> tuple[tuple | None, list[str]]:
     if after.size != before.size:
         return None, [f"the edit is {after.width} x {after.height}, and the layer is "
                       f"{before.width} x {before.height}"]
+    from PIL import Image
     before, after = before.convert("RGBA"), after.convert("RGBA")
     w, h = before.size
+    # RGB under alpha 0 is invisible and nb3 fills it with noise: zero it where both are clear.
+    seen_px = ImageChops.lighter(before.getchannel("A"), after.getchannel("A")).point(
+        lambda v: 255 if v else 0)
+    clear = Image.new("RGBA", before.size, (0, 0, 0, 0))
+    before, after = (Image.composite(im, clear, seen_px) for im in (before, after))
     changed = None
     for ch in ImageChops.difference(before, after).split():
         m = ch.point(lambda v: 255 if v > BLINK_DIFF else 0)
@@ -428,9 +434,9 @@ def head_mask(before):
     """The mask-edit fallback: white over the top 40% of the character's alpha box."""
     from PIL import Image, ImageDraw
     ax0, ay0, ax1, ay1 = opaque_box(before.convert("RGBA"))
-    m = Image.new("RGB", before.size, (0, 0, 0))
+    m = Image.new("L", before.size, 0)   # Evolink: a black-and-white PNG, the edit's size
     ImageDraw.Draw(m).rectangle((ax0, ay0, ax1 - 1, round(ay0 + HEAD_BAND * (ay1 - ay0)) - 1),
-                                fill=(255, 255, 255))
+                                fill=255)
     return m
 
 
@@ -560,10 +566,16 @@ def make_blink(deck: Path, name: str, quality: str, gen: Path, log: Path | None,
             check_sheet(before, after, box, check)
             print(f"Vision check: open {check} and confirm the eyes are open on the left, closed "
                   "on the right, and nothing else changed.", file=sys.stderr)
+        mpath = art / f"{name}.layers.json"
         if reasons:
+            # A failed --force --blink must not leave the old blink beside the new verdict.
+            (art / f"{name}-blink.png").unlink(missing_ok=True)
+            manifest = json.loads(mpath.read_text())
+            if manifest.pop("blink", None):
+                (stage / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+                os.replace(stage / "manifest.json", mpath)
             return None, earlier + [f"{attempt} edit: {x}" for x in reasons] if earlier else reasons
         after.crop(box).save(stage / f"{name}-blink.png")
-        mpath = art / f"{name}.layers.json"
         manifest = json.loads(mpath.read_text())
         manifest["blink"] = {
             "file": f"art/{name}-blink.png",
@@ -723,6 +735,7 @@ def layers_main(argv: list[str]) -> None:
         art.mkdir(exist_ok=True)
         for f in files:                    # the manifest moves last: it marks a complete set
             os.replace(stage / f, art / f)
+        (art / f"{name}-blink.png").unlink(missing_ok=True)   # a blink of the old stack is stale
         print(f"Split passed: mean difference {numbers['mean_difference']}, 99.5th percentile "
               f"{numbers['p99_5_difference']}. Wrote {len(files)} files to {art}.", file=sys.stderr)
         if total > SIZE_WARN:

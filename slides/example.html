@@ -136,11 +136,11 @@
 
     <!-- A living illustration: one flat picture split into a layer stack by
          bin/deck layers (art/lookout.layers.json holds the split check). The
-         back plate never moves, the nearer layers drift, and the woman breathes
-         and sways. Print, ?export, ?audit and reduced motion show the settled
+         back plate never moves, the nearer layers drift, and the woman breathes,
+         sways and blinks. Print, ?export, ?audit and reduced motion show the settled
          frame, which matches art/lookout.png. -->
     <section data-screen-label="08 Illustration"
-             data-motion="The hills drift and she breathes: time passes while she looks ahead. Ambient, nothing to settle.">
+             data-motion="The hills drift, she breathes and blinks: time passes while she looks ahead. Ambient, nothing to settle.">
       <h2 class="slide-title">Look up from the plan before you commit to it.</h2>
       <div class="deck-layers" data-ambient data-flat="art/lookout.png"
            style="aspect-ratio: 16 / 9; width: 1280px; margin: auto;" role="img"
@@ -149,8 +149,9 @@
         <img class="deck-layer" style="--depth:0.33" src="art/lookout-layer-2.png" alt="">
         <img class="deck-layer" style="--depth:0.67" src="art/lookout-layer-3.png" alt="">
         <div class="deck-layer deck-character" style="--depth:1">
-          <div class="deck-figure deck-breathe deck-sway" style="transform-origin:70.1% 100.0%">
+          <div class="deck-figure deck-breathe deck-sway" style="--deck-blink-period:6.5s; transform-origin:70.1% 100.0%">
             <img src="art/lookout-layer-4.png" alt="">
+            <img class="deck-blink" src="art/lookout-blink.png" alt="" style="left:66.443%; top:26.058%; width:2.902%">
           </div>
         </div>
       </div>
