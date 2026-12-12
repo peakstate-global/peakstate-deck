@@ -8,7 +8,7 @@ If this Python lacks python-pptx, the script re-runs itself under the venv the R
 under that folder's node/ unless DECK_NODE_ROOT says otherwise.
 
 --deck takes any deck that wires up the same ?export layout dump; the output is the deck folder's
-name plus "-editable.pptx", written beside the deck (this script may sit in a plugin cache that an
+name plus "-editable.pptx" ("-editable-stacked.pptx" under --layers stacked), written beside the deck (this script may sit in a plugin cache that an
 update replaces). Relative image sources resolve against the
 DECK, so a deck anywhere on disk exports.
 
@@ -127,7 +127,13 @@ if not DECK.exists():
 # for an agency, three extra pressures appended. Other decks ignore it.
 PUBLIC = "--public" in sys.argv
 NAME = DECK.parent.name if DECK.stem == "index" else DECK.stem
-OUT = DECK.parent / (f"{NAME}-public-editable.pptx" if PUBLIC else f"{NAME}-editable.pptx")
+# --layers flat (default) puts one picture, the flat illustration, where a layer stack sits;
+# --layers stacked puts one picture per base layer. Flat is the default because four 2K RGBA
+# PNGs make a large file. The two write different names so one never overwrites the other.
+LAYERS = flag("--layers", "flat")
+if LAYERS not in ("flat", "stacked"):
+    sys.exit("--layers takes flat or stacked")
+OUT = DECK.parent / (f"{NAME}-{'public-' if PUBLIC else ''}editable{'-stacked' if LAYERS == 'stacked' else ''}.pptx")
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
 # The deck's own coordinate space. Older decks (SHIFT, ways-of-working) are
@@ -1084,6 +1090,18 @@ def main() -> None:
                         shape.line.fill.background()
                     shape.shadow.inherit = False
                     strip_theme_style(shape)
+
+                elif item["type"] == "layer-stack":
+                    srcs = [item.get("flat")] if LAYERS == "flat" else item["layers"]
+                    for k, src in enumerate(srcs):
+                        if not src or (not src.startswith("data:") and not (DECK.parent / src).is_file()):
+                            sys.exit(f"slide {s['index']}: layer stack source "
+                                     f"{'data-flat' if LAYERS == 'flat' else 'layer ' + str(k + 1)} "
+                                     f"is missing: {DECK.parent / (src or '')}")
+                        pic_item = {"type": "img", "src": src, "w": item["w"], "h": item["h"]}
+                        pic = slide.shapes.add_picture(str(raster(pic_item, tmp, f"s{s['index']}-{n}-{k}")),
+                                                       x, y, width=w, height=h)
+                        pic.name = f"layer-stack {k + 1}"
 
                 elif item["type"] in ("svg", "img"):
                     path = raster(item, tmp, f"s{s['index']}-{n}")

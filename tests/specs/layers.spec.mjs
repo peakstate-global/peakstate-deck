@@ -128,3 +128,15 @@ test('?motion counts the drift and the character loops as ambient, and every sli
   expect(report).not.toMatch(/LOOP|LATE/);
   expect(report).toContain('all presented slides settle by 7s');
 });
+
+test('?export dumps one layer-stack item per stack, base layers in order, no blink', async ({ page }) => {
+  await page.goto(`${DECK}?export`);
+  const out = JSON.parse(await page.locator('script#layout').textContent({ timeout: 15000 }));
+  const stacks = out.flatMap((s) => s.items.filter((i) => i.type === 'layer-stack'));
+  expect(stacks).toHaveLength(3);
+  const base = (n) => Array.from({ length: n }, (_, i) => `layers/scene-layer-${i + 1}.png`);
+  expect(stacks[0].layers).toEqual(base(4));
+  expect(stacks[1].layers).toEqual(base(4));
+  expect(stacks[2].layers).toEqual(['layers/scene-layer-1.png', 'layers/scene-layer-4.png', 'layers/scene-layer-1.png']);
+  expect(JSON.stringify(out)).not.toContain('scene-blink');
+});
