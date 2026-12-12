@@ -266,6 +266,17 @@ past the top and bottom edges (`top: -70%; bottom: -70%` at 0.3) or the slide
 shows a gap. Give the same background to two neighbouring slides and the change
 reads as a camera moving through one scene.
 
+**Idle drift.** A layer stack (`.deck-layers` holding full-canvas `.deck-layer`
+PNGs, each with a `--depth` from 0 to 1) drifts slowly while its slide is on
+screen: every layer after the first moves round a small ellipse, nearer layers
+further, up to `--deck-drift-max` (8px) once every `--deck-drift-period` (24s).
+Mark the stack `data-ambient` so `?motion` counts the loop as intended. Print,
+`?export`, `?audit` and reduced motion show the still stack, which matches the
+flat picture. Idle drift is not parallax: parallax moves a layer during a push,
+and drift moves it while the slide stands still. Never combine them on a stack:
+a `data-parallax` layer inside `.deck-layers` needs overscan the generated
+layers do not have.
+
 ## Slides a delivery does not use
 
 Mark them in the generator rather than deleting them:

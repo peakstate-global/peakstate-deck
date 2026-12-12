@@ -348,3 +348,33 @@ html:not([data-builds-all]) [data-build]:not([data-built]) { opacity: 0; transfo
 html[data-builds-all] [data-build] { transition: none !important; }
 @media print { [data-build] { opacity: 1 !important; transform: none !important; } }
 @media (prefers-reduced-motion: reduce) { [data-build] { transition: opacity .2s; } }
+
+/* deck-layers v1 */
+/* ── layer stacks: idle drift ─────────────────────────────────────────────
+   A .deck-layers box holds full-canvas transparent PNGs (.deck-layer) that
+   rebuild one flat picture. Every layer fills the stack, and the stack has
+   the picture's aspect-ratio, so at rest nothing scales and the settled frame
+   is the flat picture. While the slide is on screen each layer after the
+   first drifts round a small ellipse, nearer layers (higher --depth) further.
+   The first layer is the back plate at depth 0 and never moves. Overscan
+   comes from the scale inside the keyframes only, so it exists only while
+   moving. Inactive slides are visibility:hidden, which does not stop an
+   animation, so the drift is scoped to the live and the outgoing slide.
+   No data-parallax inside a stack: drift owns transform. */
+:root { --deck-drift-max: 8px; --deck-drift-period: 24s; }
+.deck-layers { position: relative; overflow: hidden; }
+.deck-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+img.deck-layer { object-fit: fill; }
+@keyframes deck-drift {
+  0%, 100% { transform: translate(calc(var(--deck-drift-max) * var(--depth)), 0) scale(1.012); }
+  25% { transform: translate(0, calc(var(--deck-drift-max) * var(--depth) / 2)) scale(1.012); }
+  50% { transform: translate(calc(var(--deck-drift-max) * var(--depth) * -1), 0) scale(1.012); }
+  75% { transform: translate(0, calc(var(--deck-drift-max) * var(--depth) / -2)) scale(1.012); }
+}
+:is(deck-stage > section[data-deck-active], deck-stage > section.deck-pushing) .deck-layer:not(:first-child) {
+  animation: deck-drift var(--deck-drift-period) ease-in-out calc(var(--depth, 0) * -9s) infinite;
+}
+/* The settled frame: print, ?export, ?audit (data-builds-all) and reduced motion. */
+html[data-builds-all] :is(.deck-layer, .deck-figure, .deck-blink) { animation: none !important; }
+@media print { :is(.deck-layer, .deck-figure, .deck-blink) { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { :is(.deck-layer, .deck-figure, .deck-blink) { animation: none !important; } }

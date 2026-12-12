@@ -22,7 +22,7 @@ const FIXTURES = join(HERE, 'fixtures');
 const ASSET = join(HERE, '..', 'assets', 'deck-comments.js');
 const SLIDES = join(HERE, '..', 'slides');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
-                '.json': 'application/json', '.svg': 'image/svg+xml' };
+                '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
 export const PORT = Number(process.env.DECK_TEST_PORT || 4319);
 

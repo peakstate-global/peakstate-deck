@@ -116,6 +116,7 @@ Pick the motion that acts out the idea. These are starting points, not a fixed l
 | Order from chaos | Scattered items slide into a grid |
 | A system still live or watching | A subtle blinking cursor or slow pulse (`data-ambient`) |
 | Time passing, a living scene | A slow background drift (`data-ambient`) |
+| Time passing in a layered scene | Idle drift: the layers of a `.deck-layers` stack move a few pixels, nearer ones further |
 | Moving deeper into one idea | A zoom morph into a detail, or a pan across one scene on a linked pair |
 | Travelling through one world | Parallax: far layers drift slower than the slide during the push |
 
