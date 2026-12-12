@@ -258,6 +258,13 @@ SPLIT_PROMPT = (
     "layer is complete behind what covers it. Layers 2 to 4 have a transparent background "
     "outside their own content.")
 WORST_CASE_USD = 0.15          # SPEC S10: per image asked for, when the log has no billed cost
+# Worst case per image by quality. 1K and 2K measured about US$0.035 and US$0.05 per layer, so the
+# SPEC S10 figure covers both. No 4K price is recorded, so 4K has no worst case and a cap refuses it.
+WORST_CASE_BY_QUALITY = {"1K": WORST_CASE_USD, "2K": WORST_CASE_USD, "4K": None}
+# Pixel sizes nb3 is measured to return (probe.md and the T05 split, 16:9 only). The split check
+# needs the layers at the flat's size, so the flat must be one of these. ponytail: add a row per
+# ratio or quality once a real call measures it.
+NB3_SIZES = {(1344, 756): "1K", (2720, 1530): "2K"}
 SIZE_WARN = 12 * 1024 * 1024   # per stack
 RATIOS = ("1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9")
 EXIT_REFUSED, EXIT_USAGE, EXIT_SPLIT_FAILED, EXIT_GEN_FAILED = 1, 2, 3, 4
@@ -399,7 +406,7 @@ def layers_main(argv: list[str]) -> None:
         print(f"usage error: {msg}\n\n{__doc__}", file=sys.stderr)
         sys.exit(EXIT_USAGE)
 
-    opts, pos, i = {"--quality": "2K"}, [], 0
+    opts, pos, i = {}, [], 0
     while i < len(argv):
         a = argv[i]
         if a == "--force":
@@ -418,7 +425,7 @@ def layers_main(argv: list[str]) -> None:
     name = opts.get("--name") or ""
     if not re.fullmatch(r"[a-z0-9-]+", name):
         usage(f"--name {name!r} must be lower-case letters, digits and hyphens")
-    if opts["--quality"] not in ("1K", "2K", "4K"):
+    if "--quality" in opts and opts["--quality"] not in ("1K", "2K", "4K"):
         usage("--quality is one of 1K, 2K, 4K")
     try:
         cap = float(opts["--cap"]) if "--cap" in opts else None
@@ -443,6 +450,20 @@ def layers_main(argv: list[str]) -> None:
     taken = [f for f in files if (art / f).exists()]
     if taken and not opts.get("--force"):
         refuse(f"art/ already holds {', '.join(taken)}. Pick another --name, or pass --force to replace them.")
+    src = Image.open(flat)
+    src.load()
+    # The layers come back at nb3's size for the quality, so pick the quality from the flat's
+    # size, and refuse before any call when no quality can give that size.
+    fits = NB3_SIZES.get(src.size)
+    known = ", ".join(f"{w} x {h} ({q})" for (w, h), q in NB3_SIZES.items())
+    if fits is None:
+        refuse(f"The flat image is {src.width} x {src.height}, which matches no size Nano Banana 3 is "
+               f"known to return ({known}), so the split check would fail after a paid call. Resize "
+               "the flat to one of these sizes, or draw it with nb3. Nothing was called.")
+    if opts.setdefault("--quality", fits) != fits:
+        refuse(f"--quality {opts['--quality']} cannot return the flat's size ({src.width} x {src.height} "
+               f"is {fits}), so the split check would fail after a paid call. Drop --quality, or pass "
+               f"--quality {fits}. Nothing was called.")
     gen = gen_image_dir() / "generate.py"
     if not gen.is_file():
         refuse(f"The gen-image companion skill is not installed (no {gen}). Install it as "
@@ -451,22 +472,25 @@ def layers_main(argv: list[str]) -> None:
     if log:
         spent = logged_spend(log)
         print(f"Spend so far in {log.name}: US${spent:.3f}", file=sys.stderr)
-        if cap is not None and spent + WORST_CASE_USD * n > cap:
-            refuse(f"This split could cost up to US${WORST_CASE_USD * n:.2f}, which would pass the "
+        worst = WORST_CASE_BY_QUALITY[opts["--quality"]]
+        if cap is not None and worst is None:
+            refuse(f"No {opts['--quality']} price is recorded, so this split's worst case is unknown "
+                   "and a --cap cannot hold it. Nothing was called.")
+        if cap is not None and spent + worst * n > cap:
+            refuse(f"This split could cost up to US${worst * n:.2f}, which would pass the "
                    f"US${cap:.2f} cap. Nothing was called.")
 
     # Stage inside the deck, so the move into art/ is a rename on one file system.
     stage = Path(tempfile.mkdtemp(prefix=".layers-", dir=deck))
     try:
-        src = Image.open(flat)
-        src.load()
         src.save(stage / f"{name}.png")     # nb3 draws arrive as JPEG bytes; data-flat gets a real PNG
         cmd = [sys.executable, str(gen), "--model", "nb3", "--quality", opts["--quality"],
                "--size", nearest_ratio(*src.size), "--background", "transparent", "--all-results",
                "--ref", str(stage / f"{name}.png"), "--prompt", SPLIT_PROMPT, "--out", str(stage / "raw.png")]
         if log:
             cmd += ["--task-log", str(log)]
-        print(f"Asking Nano Banana 3 for {n} layers ({opts['--quality']}, about US$0.20 at 2K)...", file=sys.stderr)
+        print(f"Asking Nano Banana 3 for {n} layers ({opts['--quality']}, about US$0.20 at 2K, "
+              "US$0.14 at 1K)...", file=sys.stderr)
         r = subprocess.run(cmd, capture_output=True, text=True)
         sys.stderr.write(r.stderr)
         if r.returncode:
@@ -499,10 +523,11 @@ def layers_main(argv: list[str]) -> None:
         }
         (stage / files[-1]).write_text(json.dumps(manifest, indent=2) + "\n")
         total = sum((stage / f).stat().st_size for f in files)
+        markup = stack_markup(name, src.size, results[-1].convert("RGBA"))
         art.mkdir(exist_ok=True)
         for f in files:                    # the manifest moves last: it marks a complete set
             os.replace(stage / f, art / f)
-        print(stack_markup(name, src.size, results[-1]))
+        print(markup)
         print(f"Split passed: mean difference {numbers['mean_difference']}, 99.5th percentile "
               f"{numbers['p99_5_difference']}. Wrote {len(files)} files to {art}.", file=sys.stderr)
         if total > SIZE_WARN:

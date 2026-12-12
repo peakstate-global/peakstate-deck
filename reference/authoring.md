@@ -143,10 +143,18 @@ ii) Split it:
 
         bin/deck layers <deck-dir> <flat-image> --name <stem>
 
-    `--name` is lower-case letters, digits and hyphens. Other flags: `--quality 1K|2K|4K` (default
-    `2K`; `1K` keeps a stack near 5 MB), `--force` replaces an existing stack of that name,
-    `--task-log <file>` passes gen-image's spend log through, and `--cap <usd>` refuses the call when
-    the logged spend plus this split's worst case (US$0.60) would pass the cap.
+    `--name` is lower-case letters, digits and hyphens. Other flags: `--quality 1K|2K|4K`,
+    `--force` replaces an existing stack of that name, `--task-log <file>` passes gen-image's spend
+    log through, and `--cap <usd>` refuses the call when the logged spend plus this split's worst
+    case (US$0.60 at 1K or 2K) would pass the cap. No 4K price is recorded, so `--cap` refuses 4K.
+
+    **The flat's size sets the quality.** Nano Banana 3 returns the layers at its own size for the
+    quality, and the split check needs them at the flat's size. The sizes known so far are
+    1344 x 756 (1K) and 2720 x 1530 (2K), both 16:9. With no `--quality`, the command picks the
+    quality that matches the flat's size. It refuses with exit 1, before any paid call, when the
+    flat matches no known size, or when an explicit `--quality` cannot give the flat's size. Draw
+    the flat with nb3 at the quality you want (a 1K flat keeps a stack near 5 MB), or resize it to a
+    known size.
 iii) Paste the markup the command prints into the slide, set the stack's `width`, and write the
      `aria-label`. The command never edits a slide.
 
@@ -165,7 +173,7 @@ the two composite numbers).
 | Exit | Meaning |
 |---|---|
 | 0 | The stack is in `art/` and its markup is printed. |
-| 1 | Refused, nothing called: an old deck, an existing stack, no `gen-image`, or the spend cap. |
+| 1 | Refused, nothing called: an old deck, an existing stack, a flat at no known nb3 size or a `--quality` that does not match it, no `gen-image`, or the spend cap. |
 | 2 | Usage error, such as a bad `--name`. |
 | 3 | The split failed the check. The flat `<img>` markup is printed with the reasons; `art/` is untouched. |
 | 4 | gen-image failed. The flat markup is printed; `art/` is untouched. |

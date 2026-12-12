@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Self-check for `bin/deck layers`, with no network: DECK_GEN_IMAGE points at a fake
 gen-image whose generate.py copies the fixture layers (tests/fixtures/layers) as the results.
-Run: python3 tests/test_deck_layers.py (bin/deck re-execs itself under the exporter's venv for Pillow).
+Run: $HOME/.local/share/peakstate-deck/venv/bin/python tests/test_deck_layers.py (needs Pillow).
 """
+import atexit
 import os
 import shutil
 import subprocess
@@ -12,7 +13,21 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 REPO = HERE.parent
-FIX = HERE / "fixtures" / "layers"
+SMALL = HERE / "fixtures" / "layers"
+
+
+def scaled_fixtures() -> Path:
+    """The 160 x 90 fixtures scaled up (nearest) to 1344 x 756, the nb3 1K 16:9 size that
+    bin/deck layers accepts. Nearest scaling keeps the composite check's numbers."""
+    from PIL import Image
+    d = Path(tempfile.mkdtemp())
+    atexit.register(shutil.rmtree, d, True)
+    for f in SMALL.glob("scene*.png"):
+        Image.open(f).resize((1344, 756), Image.NEAREST).save(d / f.name)
+    return d
+
+
+FIX = scaled_fixtures()
 
 # A stand-in for gen-image's generate.py: writes <out-stem>-<k>.png from FAKE_RESULTS, in order.
 FAKE = '''import os, shutil, sys
@@ -113,7 +128,7 @@ def test_passing_split_writes_the_set_and_markup():
         assert names == ["scene-layer-1.png", "scene-layer-2.png", "scene-layer-3.png",
                          "scene-layer-4.png", "scene.layers.json", "scene.png"], names
         m = json.loads((d / "art" / "scene.layers.json").read_text())
-        assert m["task_id"] == "task-fake-1" and m["cost_usd"] == 0.2 and m["model"] == "nb3"
+        assert m["task_id"] == "task-fake-1" and m["cost_usd"] == 0.2 and m["model"] == "nb3" and m["quality"] == "1K"
         assert m["composite"]["mean_difference"] < 3 and len(m["sha256"]) == 5
         assert "/Users/" not in json.dumps(m) and str(root) not in json.dumps(m)
         out = r.stdout
@@ -134,6 +149,25 @@ def test_spend_cap_refuses_before_any_call():
         r = run(root, d, FIX / "scene.png", "--name", "scene", "--task-log", log, "--cap", "3.00")
         assert r.returncode == 1 and "2.600" in r.stderr and "cap" in r.stderr, r.stderr
         assert not (d / "art").exists()
+
+
+def test_flat_size_sets_or_refuses_the_quality():
+    with tempfile.TemporaryDirectory() as t:
+        root = Path(t)
+        d = deck(root)
+        # A flat at no known nb3 size is refused before any call.
+        r = run(root, d, SMALL / "scene.png", "--name", "scene")
+        assert r.returncode == 1 and "160 x 90" in r.stderr and "Nothing was called" in r.stderr, r.stderr
+        # An explicit quality that cannot give the flat's size is refused too.
+        for q in ("2K", "4K"):
+            r = run(root, d, FIX / "scene.png", "--name", "scene", "--quality", q)
+            assert r.returncode == 1 and f"--quality {q}" in r.stderr and "--quality 1K" in r.stderr, r.stderr
+        assert not (d / "art").exists() and not list(d.glob(".layers-*"))
+        # The matching quality, given or picked from the size, goes ahead.
+        r = run(root, d, FIX / "scene.png", "--name", "scene", "--quality", "1K")
+        assert r.returncode == 0, r.stderr
+        import json
+        assert json.loads((d / "art" / "scene.layers.json").read_text())["quality"] == "1K"
 
 
 if __name__ == "__main__":
