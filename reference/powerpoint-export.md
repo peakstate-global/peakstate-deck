@@ -84,7 +84,8 @@ The blink overlay never exports in either mode.
 
 Flat is the default because four 2K RGBA PNGs make a large file. The two modes write different
 names, so one never overwrites the other: `<deck>-editable.pptx` for flat and
-`<deck>-editable-stacked.pptx` for stacked. A stack with no `data-flat` file stops a flat export,
+`<deck>-editable-stacked.pptx` for stacked. With `--public` the names gain `public-`:
+`<deck>-public-editable.pptx` and `<deck>-public-editable-stacked.pptx`. A stack with no `data-flat` file stops a flat export,
 and the error names the slide and the path.
 
 ## SVG

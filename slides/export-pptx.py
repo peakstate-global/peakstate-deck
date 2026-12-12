@@ -133,9 +133,7 @@ NAME = DECK.parent.name if DECK.stem == "index" else DECK.stem
 LAYERS = flag("--layers", "flat")
 if LAYERS not in ("flat", "stacked"):
     sys.exit("--layers takes flat or stacked")
-OUT = DECK.parent / (f"{NAME}-public-editable.pptx" if PUBLIC
-                     else f"{NAME}-editable-stacked.pptx" if LAYERS == "stacked"
-                     else f"{NAME}-editable.pptx")
+OUT = DECK.parent / (f"{NAME}-{'public-' if PUBLIC else ''}editable{'-stacked' if LAYERS == 'stacked' else ''}.pptx")
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
 # The deck's own coordinate space. Older decks (SHIFT, ways-of-working) are
@@ -1096,7 +1094,7 @@ def main() -> None:
                 elif item["type"] == "layer-stack":
                     srcs = [item.get("flat")] if LAYERS == "flat" else item["layers"]
                     for k, src in enumerate(srcs):
-                        if not src or not (DECK.parent / src).is_file():
+                        if not src or (not src.startswith("data:") and not (DECK.parent / src).is_file()):
                             sys.exit(f"slide {s['index']}: layer stack source "
                                      f"{'data-flat' if LAYERS == 'flat' else 'layer ' + str(k + 1)} "
                                      f"is missing: {DECK.parent / (src or '')}")
