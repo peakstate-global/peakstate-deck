@@ -35,6 +35,9 @@
     <div class="deck-layers" data-ambient data-flat="layers/scene.png" style="aspect-ratio: 16 / 9; width: 640px" role="img" aria-label="A block figure on a green hill under a blue sky">
       <img class="deck-layer" style="--depth:0" src="layers/scene-layer-1.png" alt="">
       <img class="deck-layer" style="--depth:1" src="layers/scene-layer-4.png" alt="">
+      <!-- An opaque layer that reaches every edge, drifting at full depth in a narrow
+           stack: the overscan must hide its edges at every drift extreme. -->
+      <img class="deck-layer" style="--depth:1" src="layers/scene-layer-1.png" alt="">
     </div>
     <div class="too-wide">wider than the slide</div>
   </section>

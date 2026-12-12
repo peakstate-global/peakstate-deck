@@ -39,6 +39,36 @@ test('on the active slide every moving layer drifts; on an inactive slide none d
   expect(two.every((l) => l.anims.length === 0)).toBe(true);
 });
 
+test('at every drift extreme each moving layer still covers its stack, even a narrow one', async ({ page }) => {
+  await page.goto(DECK);
+  await page.waitForFunction(() => customElements.get('deck-stage'));
+  // Pause each drift (every slide, inline, so inactive slides count too) at its four
+  // keyframes, the x and y extremes, and sample the layer box against the stack box.
+  const gaps = await page.evaluate(() => {
+    const out = [];
+    for (const stack of document.querySelectorAll('.deck-layers')) {
+      const s = stack.getBoundingClientRect();
+      for (const el of stack.querySelectorAll('.deck-layer:not(:first-child)')) {
+        el.style.animation = 'deck-drift 24s linear 0s infinite paused';
+        const [a] = el.getAnimations();
+        for (const f of [0, 0.25, 0.5, 0.75]) {
+          a.currentTime = 24000 * f;
+          const r = el.getBoundingClientRect();
+          out.push({ at: f, w: Math.round(s.width), depth: el.style.getPropertyValue('--depth'),
+            moved: getComputedStyle(el).transform !== 'none',
+            gap: Math.max(r.left - s.left, s.right - r.right, r.top - s.top, s.bottom - r.bottom) });
+        }
+      }
+    }
+    return out;
+  });
+  expect(gaps.length).toBeGreaterThan(0);
+  for (const g of gaps) {
+    expect(g.moved, JSON.stringify(g)).toBe(true);
+    expect(g.gap, JSON.stringify(g)).toBeLessThanOrEqual(0);
+  }
+});
+
 test('reduced motion shows the settled frame', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(DECK);
@@ -76,7 +106,7 @@ test('?motion counts the drift as ambient, one per moving layer, and every slide
   const line = (label) => report.split('\n').find((l) => l.includes(`${label}]`)) || '';
   expect(line('One')).toMatch(/ 3 ambient/);
   expect(line('Two')).toMatch(/ 3 ambient/);
-  expect(line('Three')).toMatch(/ 1 ambient/);
+  expect(line('Three')).toMatch(/ 2 ambient/);
   expect(report).not.toMatch(/LOOP|LATE/);
   expect(report).toContain('all presented slides settle by 7s');
 });

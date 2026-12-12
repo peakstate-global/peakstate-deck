@@ -270,6 +270,8 @@ reads as a camera moving through one scene.
 PNGs, each with a `--depth` from 0 to 1) drifts slowly while its slide is on
 screen: every layer after the first moves round a small ellipse, nearer layers
 further, up to `--deck-drift-max` (8px) once every `--deck-drift-period` (24s).
+Travel never passes 0.5% of the stack, so a narrow stack drifts less and never
+shows a layer edge.
 Mark the stack `data-ambient` so `?motion` counts the loop as intended. Print,
 `?export`, `?audit` and reduced motion show the still stack, which matches the
 flat picture. Idle drift is not parallax: parallax moves a layer during a push,
