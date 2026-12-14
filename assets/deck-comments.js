@@ -572,6 +572,7 @@
     /* a page with lines on it */
     note:    '<path d="M6 3.2h7.2L18 8v12.8H6Z"/><path d="M13 3.2V8h5"/>'
            + '<path d="M9 12.4h6M9 16h4"/>',
+    detach:  '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M13 4v16M6 9h4m-4 4h3m7-4h2m-2 4h2m-2 3h1"/>',
     grid:    '<rect x="3.2" y="4.2" width="7.2" height="6.2" rx="1.1"/>'
            + '<rect x="13.6" y="4.2" width="7.2" height="6.2" rx="1.1"/>'
            + '<rect x="3.2" y="13.6" width="7.2" height="6.2" rx="1.1"/>'
@@ -720,7 +721,7 @@
      peek(), so what the window predicts is what the click does. Nothing here is
      sent to the window by message, so speaker text never goes to a wildcard
      target, and nothing about it (handle, position, preview) enters the review
-     payload. Only the display size and the sources toggle are remembered. */
+     payload. Display preferences and the window rectangle stay local. */
   var PREF_KEY = 'deck-presenter-prefs';
   var pref = { size: 100, src: false };
   try { Object.assign(pref, JSON.parse(localStorage.getItem(PREF_KEY) || '{}')); } catch (e) {}
@@ -736,13 +737,14 @@
     'footer{padding-top:10px;border-top:1px solid #3e3934}',
     'h1{font-size:20px;margin:0;min-width:0;flex:1 1 200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.pos{color:#d6cbbc;font-size:15px}',
+    'input{width:4.2em;background:#262321;border:1px solid #5a534c;border-radius:8px;padding:7px 6px;text-align:right}',
     'button,input{font:600 15px system-ui,sans-serif;color:inherit}',
     'button{background:#363331;border:0;padding:9px 15px;border-radius:10px;cursor:pointer;min-height:38px}',
     'button:hover:not(:disabled){background:#4a4643}button:disabled{opacity:.4;cursor:default}',
     'button[aria-pressed="true"]{background:#5c4f26}',
     '#next{background:#e5c36e;color:#1e1c19}#next:disabled{background:#363331;color:inherit}',
-    'label{color:#d6cbbc;font-size:14px}',
-    'input{width:4.2em;background:#262321;border:1px solid #5a534c;border-radius:8px;padding:7px 6px;text-align:right}',
+    'body.placing>:not(#placement){visibility:hidden}',
+    '#placement{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:16px;padding:24px;text-align:center}',
     ':focus-visible{outline:3px solid #e5c36e;outline-offset:2px}',
     'article{display:grid;grid-template-columns:1fr 1fr;gap:16px;width:100%;min-width:0;justify-self:center;',
     '  max-width:calc((100dvh - 300px)*var(--ratio)*2 + 16px)}',
@@ -798,16 +800,187 @@
     } catch (e) {}  // The deck can still open a fresh window without storage.
     return key + '-' + token;
   }
-  var presenterName;
+  // Install only when the review layer and a compatible stage are both present.
+  // The mini toolbar is inside the stage, separate from the review bar.
+  var notesToggle, popupWarning;
+  function mountNotesToggle() {
+    var st = presenterStage();
+    var overlay = st && st.shadowRoot && st.shadowRoot.querySelector('.overlay');
+    if (!overlay || notesToggle) return;
+    var btn = notesToggle = pe(document, 'button', {
+      type: 'button', 'class': 'btn presenter-toggle', 'aria-label': 'Detach notes',
+      title: 'Detach notes', 'aria-pressed': 'false'
+    });
+    btn.innerHTML = svg('detach');
+    popupWarning = pe(document, 'span', { 'class': 'popup-warning', role: 'status' });
+    overlay.append(pe(document, 'span', { 'class': 'divider' }), btn, popupWarning);
+    st.shadowRoot.appendChild(pe(document, 'style', { text:
+      '.presenter-toggle{cursor:pointer}.presenter-toggle svg{width:17px;height:17px;fill:none;' +
+      'stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}' +
+      '.presenter-toggle[aria-pressed=true]{color:#191714;background:#e5c36e}' +
+      '.overlay:has(.presenter-toggle:focus-visible),.overlay:has(.popup-warning:not(:empty))' +
+      '{opacity:1;pointer-events:auto;filter:none;transform:translateX(-50%)}' +
+      '.presenter-toggle:focus-visible{outline:2px solid #e5c36e;outline-offset:2px}' +
+      '.popup-warning:empty{display:none}.popup-warning{position:absolute;bottom:calc(100% + 6px);' +
+      'right:0;background:#181615;color:white;border-radius:8px;padding:8px 12px;width:220px}'
+    }));
+    btn.addEventListener('keydown', function (e) {
+      if (e.key === ' ' || e.key === 'Spacebar') e.stopPropagation();
+    });
+    btn.onclick = function () {
+      popupWarning.textContent = '';
+      if (detached && !detached.win.closed) closePresenter();
+      else openPresenter();
+    };
+  }
+  function closePresenter() {
+    if (!detached) return;
+    var d = detached;
+    d.remember();
+    d.win.close();
+    if (detached === d) releasePresenter();
+  }
+
+  // Use CSS pixels in the virtual desktop. A display left of the slides has
+  // a negative origin. Keep only the window rectangle, never display labels.
+  var WINDOW_KEY = 'deck-presenter-window';
+  function savedWindow() {
+    try {
+      var box = JSON.parse(localStorage.getItem(WINDOW_KEY));
+      if (box && [box.x, box.y, box.w, box.h].every(Number.isFinite) && box.w > 0 && box.h > 0) return box;
+    } catch (e) {}
+    return null;
+  }
+  function area(screen) {
+    return { x: screen.availLeft || 0, y: screen.availTop || 0, w: screen.availWidth, h: screen.availHeight };
+  }
+  function fits(a, b) {
+    return b && b.x >= a.x && b.y >= a.y && b.x + b.w <= a.x + a.w && b.y + b.h <= a.y + a.h;
+  }
+  function placement(details, saved) {
+    var others = details && details.screens.filter(function (s) {
+      return s !== details.currentScreen;
+    }).map(area);
+    var choices = others && others.length ? others : [area(window.screen)];
+    var match = choices.find(function (a) { return fits(a, saved); });
+    var target = match || choices[0];
+    var w = Math.min(saved ? saved.w : 1060, target.w);
+    var h = Math.min(saved ? saved.h : 770, target.h);
+    return { x: match ? saved.x : target.x + Math.round((target.w - w) / 2),
+      y: match ? saved.y : target.y + Math.round((target.h - h) / 2),
+      w: w, h: h, other: others && others.length ? target : null };
+  }
+  function windowBox(win) {
+    return { x: win.screenX, y: win.screenY, w: win.outerWidth, h: win.outerHeight };
+  }
+  function positionPresenter(d, details, saved, extended) {
+    var win = d.win, doc = d.doc;
+    var ready = false, last = '';
+    d.remember = function () {
+      if (!ready) return;
+      try {
+        var box = windowBox(win);
+        if (!box.w || !box.h) return;
+        var value = JSON.stringify(box);
+        if (value !== last) { localStorage.setItem(WINDOW_KEY, value); last = value; }
+      } catch (e) {}
+    };
+    // Moving a window fires no standard event. Sample while it is open and
+    // take a final reading on close, even when the popup closes itself.
+    d.watch = window.setInterval(function () {
+      if (win.closed) { if (detached === d) releasePresenter(); }
+      else d.remember();
+    }, 600);
+    function reveal() {
+      ready = true;
+      doc.body.classList.remove('placing');
+      doc.querySelector('#placement').remove();
+      d.remember();
+    }
+    function place(screens) {
+      if (d.closed || win.closed || ready) return;
+      if (extended && !screens) { manual(); return; }
+      var box = placement(screens, saved);
+      try {
+        win.moveTo(box.x, box.y);
+        win.resizeTo(box.w, box.h);
+      } catch (e) {}   // Some browsers open a tab or ignore placement.
+      if (!extended) { reveal(); return; }
+      // A move can be asynchronous. Chrome may clamp the first resize to
+      // the old display, so repeat it once on arrival before showing notes.
+      var attempts = 0, resized = false;
+      function check() {
+        if (d.closed || win.closed || ready) return;
+        var actual = windowBox(win);
+        if (box.other && fits(box.other, actual)) {
+          if (!resized && (actual.w !== box.w || actual.h !== box.h)) {
+            resized = true;
+            try { win.resizeTo(box.w, box.h); win.moveTo(box.x, box.y); } catch (e) {}
+          } else { reveal(); return; }
+        }
+        if (box.other && ++attempts < 12) { win.setTimeout(check, 60); return; }
+        manual();
+      }
+      win.setTimeout(check, 60);
+    }
+    function manual() {
+      if (d.closed || win.closed || ready || doc.querySelector('#placement button')) return;
+      var panel = doc.querySelector('#placement');
+      panel.textContent = 'Move this window to your notes display.';
+      var show = pe(doc, 'button', { type: 'button', text: 'Show notes here' });
+      show.onclick = reveal;
+      panel.appendChild(show);
+    }
+    if (details) {
+      details.then(place, manual);
+      // A permission prompt can remain open behind the new window.
+      win.setTimeout(manual, 3500);
+    } else place(null);
+  }
+
+  // ScreenDetails is live. Reuse it to start subsequent popups on the
+  // private display, even when the slides have moved since the last click.
+  var displayLayout;
+  var presenterName, openingFullscreenPopup = 0;
   function openPresenter() {
     var st = presenterStage();
     if (!st) return say('Update deck-stage.js in this deck to detach the notes');
     if (detached && !detached.win.closed) { detached.win.focus(); return; }
     if (detached) releasePresenter();
     if (!presenterName) presenterName = presenterTarget();
-    var win = window.open('', presenterName, 'popup,width=1060,height=770');
-    if (!win || win.closed) return say('Pop-up blocked. Allow pop-ups for this page, then press Detach again');
-    detached = buildPresenter(win, st);   // only now does the docked tray step aside
+    var saved = savedWindow(), extended = window.screen.isExtended === true;
+    var unknown = typeof window.screen.isExtended !== 'boolean';
+    // Open synchronously on the click, even if permission takes a while.
+    var details = null;
+    if (extended && window.getScreenDetails) {
+      try {
+        details = window.getScreenDetails().then(function (layout) {
+          displayLayout = layout;
+          return layout;
+        }, function () { displayLayout = null; return null; });
+      } catch (e) { displayLayout = null; }
+    }
+    var box = placement(extended && displayLayout, saved);
+    // Some browsers exit native fullscreen just after a popup opens. Keep
+    // Present active across that transition so the dock never flashes up.
+    if (performing && document.fullscreenElement) {
+      clearTimeout(openingFullscreenPopup);
+      openingFullscreenPopup = window.setTimeout(function () { openingFullscreenPopup = 0; }, 350);
+    }
+    var win = window.open('', presenterName, 'popup,left=' + box.x + ',top=' + box.y +
+      ',width=' + box.w + ',height=' + box.h);
+    if (!win || win.closed) {
+      clearTimeout(openingFullscreenPopup); openingFullscreenPopup = 0;
+      var msg = 'Pop-up blocked. Allow pop-ups for this page, then try again.';
+      if (performing && popupWarning) {
+        popupWarning.textContent = msg;
+        window.setTimeout(function () { popupWarning.textContent = ''; }, 4000);
+      } else say(msg);
+      return;
+    }
+    detached = buildPresenter(win, st);
+    positionPresenter(detached, details, saved, extended || (unknown && performing));
+    if (notesToggle) notesToggle.setAttribute('aria-pressed', 'true');
     paintTray();
     win.focus();
   }
@@ -820,6 +993,8 @@
     doc.head.appendChild(pe(doc, 'style', { text: PRES_CSS }));
     var B = function (id, text, extra) { return pe(doc, 'button', Object.assign({ id: id, type: 'button', text: text }, extra || {})); };
     var size = pe(doc, 'input', { id: 'size', type: 'number', min: '60', max: '250', step: '10', 'aria-label': 'Note size, percent' });
+    doc.body.classList.add('placing');
+    doc.body.appendChild(pe(doc, 'div', { id: 'placement', text: 'Finding your notes display…' }));
     var mkFrame = function (title) {
       var f = pe(doc, 'iframe', { title: title, sandbox: 'allow-same-origin', tabindex: '-1', 'aria-hidden': 'true' });
       return f;
@@ -831,9 +1006,9 @@
     doc.body.append(
       pe(doc, 'header', {}, [
         pe(doc, 'h1', { id: 'title' }), pe(doc, 'span', { 'class': 'pos', id: 'pos', 'aria-live': 'polite' }),
-        pe(doc, 'label', { 'for': 'size', text: 'Note size %' }), B('less', 'A−', { 'aria-label': 'Smaller notes' }),
+        B('less', 'A−', { 'aria-label': 'Smaller notes' }),
         size, B('more', 'A+', { 'aria-label': 'Larger notes' }), B('reset', 'Reset', { 'aria-label': 'Reset note size to 100 percent' }),
-        B('srcs', 'Sources', { 'aria-pressed': 'false' }), B('dock', 'Dock notes', { title: 'Close this window and show the notes in the deck again' })
+        B('srcs', 'Sources', { 'aria-pressed': 'false' }), B('dock', 'Close notes')
       ]),
       pe(doc, 'article', {}, [
         pe(doc, 'figure', {}, [lab1, pe(doc, 'div', { 'class': 'fr' }, [f1]), w1]),
@@ -929,8 +1104,11 @@
       srcEl.textContent = src ? 'Sources · not spoken\n' + src : 'No sources for this slide.';
       srcEl.hidden = !pref.src;
       q('#srcs').setAttribute('aria-pressed', pref.src ? 'true' : 'false');
+      q('#dock').textContent = state.trayOpen && !performing ? 'Dock notes' : 'Close notes';
       noteEl.style.fontSize = (30 * pref.size / 100) + 'px';
       size.value = pref.size;
+      q('#less').disabled = pref.size <= 60;
+      q('#more').disabled = pref.size >= 250;
       var nx = st.peek(1), pv = st.peek(-1);
       q('#prev').disabled = pv.kind === 'none';
       q('#next').disabled = nx.kind === 'none';
@@ -969,10 +1147,10 @@
     var zoom = function (n) { pref.size = Math.max(60, Math.min(250, Math.round(+n) || 100)); savePref(); sync(); };
     q('#more').onclick = function () { zoom(pref.size + 10); };
     q('#less').onclick = function () { zoom(pref.size - 10); };
-    q('#reset').onclick = function () { zoom(100); };
     size.onchange = function () { zoom(size.value); };
+    q('#reset').onclick = function () { zoom(100); };
     q('#srcs').onclick = function () { pref.src = !pref.src; savePref(); sync(); };
-    q('#dock').onclick = function () { win.close(); };
+    q('#dock').onclick = closePresenter;
     q('#next').onclick = function () { st.next(); };
     q('#prev').onclick = function () { st.prev(); };
     // The stage's own key mapping, so both windows agree. Typing, selecting,
@@ -988,7 +1166,7 @@
       st.key(e);
     });
 
-    d.hide = function () { releasePresenter(); };
+    d.hide = function () { if (detached === d) releasePresenter(); };
     d.mainHide = function () {
       // The deck is going away: leave the window up, but make it say so and stop obeying.
       try {
@@ -998,6 +1176,8 @@
       releasePresenter();
     };
     d.stop = function () {
+      window.clearInterval(d.watch);
+      d.remember();
       obs.disconnect(); order.disconnect();
       st.removeEventListener('slidechange', sync);
       window.removeEventListener('pagehide', d.mainHide);
@@ -1013,6 +1193,7 @@
     var d = detached;
     if (!d) return;
     detached = null; d.closed = true;
+    if (notesToggle) notesToggle.setAttribute('aria-pressed', 'false');
     d.stop();
     paintTray();   // the docked tray returns; while presenting the performance rule keeps it off the shared screen
   }
@@ -1084,6 +1265,7 @@
   }
 
   function setPerforming(on) {
+    clearTimeout(openingFullscreenPopup); openingFullscreenPopup = 0;
     performing = on;
     paint();   // CSS highlights live outside the review controls hidden below.
     document.body.classList.toggle('dcx-performing', on);
@@ -1128,7 +1310,7 @@
     }
   }, true);
   document.addEventListener('fullscreenchange', function () {
-    if (!document.fullscreenElement && performing) setPerforming(false);
+    if (!document.fullscreenElement && performing && !openingFullscreenPopup) setPerforming(false);
   });
 
   function paintTray(keepValue) {
@@ -2658,6 +2840,8 @@
       subtree: true, attributes: true, attributeFilter: ['data-deck-active']
     });
   }
+
+  if (window.customElements) customElements.whenDefined('deck-stage').then(mountNotesToggle);
 
   // Put the deck into the order the reader last set, before anything paints.
   // When the generator has caught up, this is a no-op that clears the record.
