@@ -1085,6 +1085,7 @@
 
   function setPerforming(on) {
     performing = on;
+    paint();   // CSS highlights live outside the review controls hidden below.
     document.body.classList.toggle('dcx-performing', on);
     if (on) {
       closePop();
@@ -1263,7 +1264,7 @@
     liveRanges = [];
     CSS.highlights.delete('deck-comment');
     CSS.highlights.delete('deck-comment-replied');
-    if (!state.showMarks) return;
+    if (performing || !state.showMarks) return;
     var cur = currentSlide();
     var hl = new Highlight(), hlr = new Highlight();
     var any = false, anyr = false;
@@ -1438,6 +1439,7 @@
     if (pop && pop.contains(e.target)) return;
     if (bar.contains(e.target) || panel.contains(e.target)) return;
     setTimeout(function () {
+      if (performing) return;
       var sel = window.getSelection();
       if (!sel || sel.isCollapsed || !sel.rangeCount) return;
       var text = norm(String(sel));

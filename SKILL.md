@@ -274,6 +274,7 @@ This does the same for a **slide deck**: select text on a slide, write a note,
 hit Copy, paste the JSON into chat. The payload says which build was reviewed
 and where every note belongs, so no other context is needed.
 
+- **Present hides comment highlights automatically.** Open and answered comments stay hidden across clicks and slides. Leaving Present restores the reader’s highlight setting on the current slide. To update an existing deck, replace its copy of `deck-comments.js` with the file in `assets/`.
 - **Comment panels scroll internally and never run past the viewport.** Every popover, thread and comment list caps its height to the window, less the bar, and scrolls inside itself, so the last comment and its reply box are always reachable.
 
 ## Detached presenter notes
