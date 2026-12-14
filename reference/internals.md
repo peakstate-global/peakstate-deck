@@ -32,9 +32,11 @@
   does the same for stars and note edits. An older record migrates once on load.
 
 - The detached presenter window (`openPresenter`) is built by this runtime and
-  fed by `deck-stage`'s `peek()` and `key()`. It holds no state of its own beyond
-  the display size, and is released on its own pagehide, on the deck's pagehide,
-  and when `win.closed` is seen. Never send speaker text by `postMessage`.
+  fed by `deck-stage`'s `peek()` and `key()`. The mini toolbar toggle and the
+  docked panel share one window. The review layer records its outer bounds
+  in CSS pixels and checks the live display layout before reusing them.
+  Either window's pagehide or a closed popup releases the listeners and timer.
+  Never send speaker text by `postMessage`.
 
 ## Testing it
 

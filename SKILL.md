@@ -279,11 +279,13 @@ and where every note belongs, so no other context is needed.
 
 ## Detached presenter notes
 
-**Detach** (in the Notes panel) opens one resizable window with the speaker note, a settled preview of the slide on screen, and a preview of the state after the next click (a reveal, a new slide, or End of presentation). The presenter drags it to their private display, then presses **Present** in the main window. The main deck works alone, with no server.
+The **Detach notes** icon at the right of the mini toolbar opens or closes the presenter window in review and Present. Move the pointer to reveal the toolbar. The icon turns gold while notes are open. **Notes → Detach** opens the same window.
 
 - The main stage stays the only authority. The window's Back, Next and keys call the stage (`next()`, `prev()`, `key()`), and its prediction comes from the stage's own `peek()`, the same calculation a click uses.
-- Notes never show on the audience window: Present hides the docked panel, and the detached window is a separate window. Escape in it does nothing. Native fullscreen, display placement and screen-share behaviour need a physical test on the real setup before a talk.
-- Editing stays in the docked Notes panel. Only the note size and the Sources toggle are remembered (`deck-presenter-prefs`). Nothing from it reaches the review payload.
+- Type a percentage or use **A−**, **A+** and **Reset** for text size. Edit notes in the docked panel. The window previews the current slide and the next click.
+- With multiple displays, allow window management in Chrome. The deck centres notes on a different display. It remembers the last window position and dimensions and checks the slides’ display again on each open. If the saved position is on the slides’ display or no longer fits, it centres the window on another available display.
+- When Chrome reports one display, the popup opens there. Share the slide window alone. If the browser cannot confirm placement on a second display during Present, move the covered window to your notes display and press **Show notes here**. A browser can leave native fullscreen when opening a popup. Present keeps the review controls hidden.
+- Text size and the Sources toggle live in `deck-presenter-prefs`. Window position and dimensions live in `deck-presenter-window`. Neither record enters the review payload.
 - **Upgrade a deck made before this feature.** Copy the new `deck-comments.js` over the deck's copy, and copy the new `deck-stage.js` over the deck's copy if the deck never customised it (diff it against the previous skill version first). Do not touch `deck-tools.js` or the generated `index.html`. A deck with an old `deck-stage.js` still works: Detach says to update it.
 
 ## Install it into a deck

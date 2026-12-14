@@ -104,11 +104,14 @@ test('size is its own preference and sources stay separate', async ({ page }) =>
   await page.keyboard.press('ArrowRight');
   const [pop] = await Promise.all([page.waitForEvent('popup'), page.locator('.dcx-tray [data-a="detach"]').click()]);
   await pop.waitForSelector('#note');
+  await expect(pop.locator('header')).not.toContainText('Note size %');
   await pop.locator('#more').click();
   await expect(pop.locator('#size')).toHaveValue('110');
   await pop.locator('#size').fill('150'); await pop.locator('#size').press('Tab');
   await expect(pop.locator('#size')).toHaveValue('150');
   expect(await pop.locator('#note').evaluate((n) => getComputedStyle(n).fontSize)).toBe('45px');
+  await pop.locator('#less').click();
+  await expect(pop.locator('#size')).toHaveValue('140');
   await pop.locator('#reset').click();
   await expect(pop.locator('#size')).toHaveValue('100');
   await pop.locator('#more').click();
@@ -325,3 +328,109 @@ test('a second same-deck tab cannot take over the first presenter', async ({ pag
   expect(await actual(page)).toEqual(['shops']);
   expect(await actual(other)).toEqual(['intro']);
 });
+
+async function toggleNotes(page) {
+  await page.mouse.move(270, 300);
+  await page.getByRole('button', { name: 'Detach notes', exact: true }).click();
+}
+
+async function openMini(page) {
+  const [pop] = await Promise.all([page.waitForEvent('popup'), toggleNotes(page)]);
+  await pop.waitForSelector('#note', { state: 'attached' });
+  return pop;
+}
+
+test('the mini toolbar toggles notes directly during Present without exposing the dock', async ({ page }) => {
+  await openDeck(page, DECK);
+  const btn = page.locator('.presenter-toggle');
+  await page.locator('.dcx-bar [data-a="perform"]').click();
+  const pop = await openMini(page);
+  await expect(btn).toHaveAttribute('aria-pressed', 'true');
+  await expect(pop.locator('#note')).toHaveText('Intro note.');
+  await expect(pop.locator('#dock')).toHaveText('Close notes');
+  await pop.locator('#next').click();
+  expect(await actual(page)).toEqual(['shops']);
+  await Promise.all([pop.waitForEvent('close'), toggleNotes(page)]);
+  await expect(btn).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.dcx-tray')).toBeHidden();
+  await expect(page.locator('body')).toHaveClass(/dcx-performing/);
+  const reopened = await openMini(page);
+  await expect(reopened.locator('#note')).toContainText('Shops note.');
+  await reopened.close();
+  await expect(btn).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.dcx-tray')).toBeHidden();
+  const docked = await detach(page);
+  await expect(btn).toHaveAttribute('aria-pressed', 'true');
+  await Promise.all([docked.waitForEvent('close'), toggleNotes(page)]);
+  await expect(page.locator('.dcx-tray')).toBeVisible();
+});
+
+test('a blocked mini toolbar popup can be retried in Present', async ({ page }) => {
+  await openDeck(page, DECK);
+  await page.locator('.dcx-bar [data-a="perform"]').click();
+  await page.evaluate(() => { window.open = () => null; });
+  await toggleNotes(page);
+  await expect(page.locator('.popup-warning')).toContainText('Pop-up blocked');
+  await expect(page.locator('.presenter-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.dcx-tray')).toBeHidden();
+});
+
+// Give the real popup deterministic desktop coordinates in headless browsers.
+async function screens(page, mode) {
+  await page.addInitScript((mode) => {
+    if (window !== window.top || window.opener) return;
+    const left = { availLeft: -1600, availTop: 20, availWidth: 1600, availHeight: 950 };
+    const right = { availLeft: 0, availTop: 0, availWidth: 1200, availHeight: 800 };
+    window.displays = { currentScreen: right, screens: [left, right] };
+    Object.defineProperty(screen, 'isExtended', { value: true });
+    window.getScreenDetails = async () => {
+      if (mode === 'denied') throw new Error('Denied');
+      return window.displays;
+    };
+    const original = window.open;
+    window.open = (...args) => {
+      const win = original.apply(window, args);
+      const box = window.box = [20, 20, 720, 550];
+      ['screenX', 'screenY', 'outerWidth', 'outerHeight'].forEach((name, i) => {
+        Object.defineProperty(win, name, { configurable: true, get: () => box[i] });
+      });
+      win.moveTo = (x, y) => { if (mode !== 'ignored') box.splice(0, 2, x, y); };
+      win.resizeTo = (w, h) => { box.splice(2, 2, w, h); };
+      return win;
+    };
+  }, mode);
+}
+
+test('centre on the other display, remember a move and resize, and swap when the slides move', async ({ page }) => {
+  await screens(page, 'allowed');
+  await openDeck(page, DECK);
+  const pop = await openMini(page);
+  await expect(pop.locator('#note')).toBeVisible();
+  expect(await page.evaluate(() => window.box)).toEqual([-1330, 110, 1060, 770]);
+  await pop.evaluate(() => { window.moveTo(-1510, 55); window.resizeTo(920, 700); });
+  await Promise.all([pop.waitForEvent('close'), toggleNotes(page)]);
+  await page.reload();
+  const again = await openMini(page);
+  await expect(again.locator('#note')).toBeVisible();
+  expect(await page.evaluate(() => window.box)).toEqual([-1510, 55, 920, 700]);
+  await Promise.all([again.waitForEvent('close'), toggleNotes(page)]);
+  await page.evaluate(() => { window.displays.currentScreen = window.displays.screens[0]; });
+  const swapped = await openMini(page);
+  await expect(swapped.locator('#note')).toBeVisible();
+  expect(await page.evaluate(() => window.box)).toEqual([140, 50, 920, 700]);
+});
+
+for (const mode of ['denied', 'ignored']) {
+  test('private notes stay covered if display placement is ' + mode, async ({ page }) => {
+    await screens(page, mode);
+    await openDeck(page, DECK);
+    await page.locator('.dcx-bar [data-a="perform"]').click();
+    const pop = await openMini(page);
+    await expect(pop.locator('#placement button')).toBeVisible();
+    await expect(pop.locator('#placement')).toContainText('Move this window to your notes display.');
+    await expect(pop.locator('#note')).toBeHidden();
+    await pop.locator('#placement button').click();
+    await expect(pop.locator('#note')).toBeVisible();
+  });
+}
