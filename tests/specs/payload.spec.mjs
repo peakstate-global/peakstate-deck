@@ -387,3 +387,38 @@ test('presenting marks hidden slides for the runtime to pass over, and leaving c
   await page.locator('body').press('Escape');
   await expect(page.locator('deck-stage > section[data-deck-pass]')).toHaveCount(0);
 });
+
+test('Present clears comment highlights across slides and restores the review preference', async ({ page }) => {
+  await openDeck(page);
+  await selectOnSlide(page, 'opening line');
+  await writeComment(page, 'Check the opening.');
+  await goToSlide(page, 2);
+  await selectOnSlide(page, 'the cards laid across it');
+  await writeComment(page, 'Explain the cards.');
+  const { comments } = await readStored(page);
+  const res = JSON.stringify({ resolutions: [{ at: comments[1].at, status: 'addressed', note: 'Added.' }] });
+  await page.route('**/deck-minted.html', async (route) => {
+    const body = (await (await route.fetch()).text()).replace('</head>',
+      `<script type="application/json" id="deck-resolutions">${res}</script></head>`);
+    await route.fulfill({ body, contentType: 'text/html' });
+  });
+  await openDeck(page);
+  const marks = () => page.evaluate(() => [...CSS.highlights.keys()].filter(k => k.startsWith('deck-comment')));
+  const present = page.locator('.dcx-bar [data-a="perform"]');
+  await expect.poll(marks).toEqual(['deck-comment']);
+  await present.click();
+  expect(await marks()).toEqual([]);
+  await goToSlide(page, 2);
+  expect(await marks()).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect.poll(marks).toEqual(['deck-comment-replied']);
+  await page.locator('.dcx-bar [data-a="marks"]').click();
+  await present.click();
+  await goToSlide(page, 1);
+  await page.keyboard.press('Escape');
+  expect(await marks()).toEqual([]);
+  expect((await readStored(page)).showMarks).toBe(false);
+  await page.locator('.dcx-bar [data-a="marks"]').click();
+  expect(await marks()).toEqual(['deck-comment']);
+  expect((await readStored(page)).comments).toEqual(comments);
+});
