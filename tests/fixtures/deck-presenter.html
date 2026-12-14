@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<title>Presenter test deck · peakstate-deck fixtures</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="deck-file" content="fixtures/deck-presenter.html">
+<link rel="stylesheet" href="deck.css">
+<style>
+  [data-build]:not([data-built]) { opacity: 0; }
+  [data-build] { transition: opacity .3s; }
+</style>
+</head>
+<body>
+<deck-stage>
+  <section data-slide-id="intro" data-screen-label="Intro"><h1>Intro</h1></section>
+  <section data-slide-id="shops" data-screen-label="Shops">
+    <h1>Shops</h1>
+    <p data-build id="solo1">first, alone</p>
+    <p data-build="pair" id="p1">pair one</p>
+    <p data-build="pair" id="p2">pair two</p>
+    <p data-build id="solo2">last, alone</p>
+  </section>
+  <section data-slide-id="aside" data-screen-label="Aside" data-deck-skip><h1>Aside</h1></section>
+  <section data-slide-id="close" data-screen-label="Close"><h1>Close</h1>
+    <p data-build id="quote">closing quote</p></section>
+  <section data-slide-id="refs" data-screen-label="References"><h1>References</h1></section>
+  <section data-slide-id="appendix" data-screen-label="Appendix" data-hidden-src><h1>Appendix</h1></section>
+</deck-stage>
+<script type="application/json" id="speaker-notes">
+[
+  {"index": 1, "note": "Intro note."},
+  {"index": 2, "note": "Shops note.\nSecond line."},
+  {"index": 4, "note": "Close note."}
+]
+</script>
+<script type="application/json" id="slide-sources">
+[ {"index": 2, "sources": "Shops source."} ]
+</script>
+<script src="deck-stage.js"></script>
+<script src="deck-comments.js"></script>
+</body>
+</html>

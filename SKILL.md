@@ -276,6 +276,15 @@ and where every note belongs, so no other context is needed.
 
 - **Comment panels scroll internally and never run past the viewport.** Every popover, thread and comment list caps its height to the window, less the bar, and scrolls inside itself, so the last comment and its reply box are always reachable.
 
+## Detached presenter notes
+
+**Detach** (in the Notes panel) opens one resizable window with the speaker note, a settled preview of the slide on screen, and a preview of the state after the next click (a reveal, a new slide, or End of presentation). The presenter drags it to their private display, then presses **Present** in the main window. The main deck works alone, with no server.
+
+- The main stage stays the only authority. The window's Back, Next and keys call the stage (`next()`, `prev()`, `key()`), and its prediction comes from the stage's own `peek()`, the same calculation a click uses.
+- Notes never show on the audience window: Present hides the docked panel, and the detached window is a separate window. Escape in it does nothing. Native fullscreen, display placement and screen-share behaviour need a physical test on the real setup before a talk.
+- Editing stays in the docked Notes panel. Only the note size and the Sources toggle are remembered (`deck-presenter-prefs`). Nothing from it reaches the review payload.
+- **Upgrade a deck made before this feature.** Copy the new `deck-comments.js` over the deck's copy, and copy the new `deck-stage.js` over the deck's copy if the deck never customised it (diff it against the previous skill version first). Do not touch `deck-tools.js` or the generated `index.html`. A deck with an old `deck-stage.js` still works: Detach says to update it.
+
 ## Install it into a deck
 
 

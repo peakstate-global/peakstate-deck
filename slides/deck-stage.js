@@ -1322,34 +1322,29 @@
     /** Step forward/back skipping any slide marked data-deck-skip. Falls
      *  back to _go's clamp-at-ends behaviour (flash overlay) when there's
      *  nothing further in that direction. */
-    _advance(dir, reason) {
-      if (!this._slides.length) return;
-      // Click builds: elements marked data-build appear one per forward step
-      // (and leave one per back step) before the deck moves to another slide.
+    /** What one click in direction dir would do, without doing it. The one
+     *  calculation behind _advance and the presenter preview, so a preview can
+     *  never disagree with the click. Returns
+     *    { kind: 'reveal', els }   a group of data-build elements toggles, or
+     *    { kind: 'slide', index }  the deck moves to another slide, or
+     *    { kind: 'none' }          nothing further that way.
+     *  data-build="<key>": every build sharing the key arrives on one click.
+     *  A build with no key is its own group. */
+    _plan(dir) {
+      if (!this._slides.length) return { kind: 'none' };
       const cur = this._slides[this._index];
-      // PowerPoint's rule: a click lands everything still playing on this slide
-      // at its end state before the click does anything else, so a presenter
-      // who runs ahead never waits for an earlier animation to catch up.
-      // Endless loops (data-ambient) are left running: they have no end state.
-      if (cur && cur.getAnimations) {
-        cur.getAnimations({ subtree: true }).forEach((a) => {
-          if (a.effect && a.effect.getComputedTiming().endTime !== Infinity) a.finish();
-        });
-      }
       const steps = cur ? [...cur.querySelectorAll('[data-build]')] : [];
       if (steps.length && !document.documentElement.hasAttribute('data-builds-all')) {
-        // data-build="<key>": every build sharing the key arrives on one click.
-        // Sequence them inside the click with transition-delay.
         const group = (el) => {
           const k = el.getAttribute('data-build');
           return k ? steps.filter((s) => s.getAttribute('data-build') === k) : [el];
         };
         if (dir > 0) {
           const nxt = steps.find((el) => !el.hasAttribute('data-built'));
-          if (nxt) { group(nxt).forEach((el) => el.setAttribute('data-built', '')); return; }
+          if (nxt) return { kind: 'reveal', els: group(nxt) };
         } else {
           const shown = steps.filter((el) => el.hasAttribute('data-built'));
-          if (shown.length) { group(shown[shown.length - 1]).forEach((el) => el.removeAttribute('data-built')); return; }
+          if (shown.length) return { kind: 'reveal', els: group(shown[shown.length - 1]) };
         }
       }
       let i = this._index + dir;
@@ -1360,12 +1355,34 @@
              (this._slides[i].hasAttribute('data-deck-skip') || this._slides[i].hasAttribute('data-deck-pass'))) {
         i += dir;
       }
-      if (i < 0 || i >= this._slides.length) { this._flashOverlay(); return; }
+      return i < 0 || i >= this._slides.length ? { kind: 'none' } : { kind: 'slide', index: i };
+    }
+
+    _advance(dir, reason) {
+      if (!this._slides.length) return;
+      const cur = this._slides[this._index];
+      // PowerPoint's rule: a click lands everything still playing on this slide
+      // at its end state before the click does anything else, so a presenter
+      // who runs ahead never waits for an earlier animation to catch up.
+      // Endless loops (data-ambient) are left running: they have no end state.
+      if (cur && cur.getAnimations) {
+        cur.getAnimations({ subtree: true }).forEach((a) => {
+          if (a.effect && a.effect.getComputedTiming().endTime !== Infinity) a.finish();
+        });
+      }
+      const plan = this._plan(dir);
+      if (plan.kind === 'reveal') {
+        plan.els.forEach((el) => {
+          if (dir > 0) el.setAttribute('data-built', ''); else el.removeAttribute('data-built');
+        });
+        return;
+      }
+      if (plan.kind === 'none') { this._flashOverlay(); return; }
       // Arriving forward shows no builds yet; arriving backward shows them all.
-      this._slides[i].querySelectorAll('[data-build]').forEach((el) => {
+      this._slides[plan.index].querySelectorAll('[data-build]').forEach((el) => {
         if (dir > 0) el.removeAttribute('data-built'); else el.setAttribute('data-built', '');
       });
-      this._go(i, reason);
+      this._go(plan.index, reason);
     }
 
     // ── Thumbnail rail ────────────────────────────────────────────────────
@@ -1775,6 +1792,16 @@
     next() { this._advance(1, 'api'); }
     prev() { this._advance(-1, 'api'); }
     reset() { this._go(0, 'api'); }
+    /** What the next click (dir 1) or the previous one (dir -1) would do, as
+     *  { kind: 'reveal'|'slide'|'none', els?, index?, slide? }. Read only. */
+    peek(dir) {
+      const p = this._plan(dir < 0 ? -1 : 1);
+      if (p.kind === 'slide') p.slide = this._slides[p.index];
+      return p;
+    }
+    /** Run the stage's own keyboard mapping for a key pressed in another
+     *  window (the presenter notes), so both windows agree. */
+    key(e) { this._onKey(e); }
   }
 
   if (!customElements.get('deck-stage')) {
@@ -2277,7 +2304,7 @@
     new MutationObserver(function () { markPrintPages(); onChange(); })
       .observe(stage, { subtree: true, attributes: true,
                         attributeFilter: ['data-deck-active', 'data-hidden', 'data-hidden-src',
-                                          'data-state-primary'] });
+                                          'data-state-primary', 'data-state-group', 'data-deck-skip'] });
   }
   window.addEventListener('beforeprint', markPrintPages);
 
@@ -2296,18 +2323,22 @@
   var printing = false;
   window.addEventListener('beforeprint', function () { printing = true; renumber(); });
   window.addEventListener('afterprint', function () { printing = false; renumber(); });
-  function renumber() {
-    var all = slides();
+  function slideNumbers(all) {
     var presenting = printing || document.body.classList.contains('dcx-performing') ||
       document.documentElement.hasAttribute('data-builds-all');
     var n = 0, seen = null, numbers = [];
     all.forEach(function (sec, i) {
       if (!presenting) { numbers.push(i + 1); return; }
+      if (!shown(sec)) { numbers.push(0); return; }
       var g = sec.getAttribute('data-state-group');
-      if (shown(sec) && (!g || g !== seen)) n++;
+      if (!g || g !== seen) n++;
       seen = g || null;
       numbers.push(n);
     });
+    return { numbers: numbers, total: presenting ? n : all.length };
+  }
+  function renumber() {
+    var all = slides(), count = slideNumbers(all), numbers = count.numbers;
     all.forEach(function (sec, i) {
       sec.querySelectorAll('[data-slide-number],[data-pptx-brand="number"]').forEach(function (el) {
         el.textContent = String(numbers[i]);
@@ -2318,7 +2349,7 @@
     var cur = stageEl.shadowRoot.querySelector('.current');
     var tot = stageEl.shadowRoot.querySelector('.total');
     if (!cur || !tot) return;
-    tot.textContent = String(presenting ? n : all.length);
+    tot.textContent = String(count.total);
     var live = document.querySelector('deck-stage > section[data-deck-active]');
     var i = all.indexOf(live);
     if (i > -1) cur.textContent = String(numbers[i]);
@@ -2327,6 +2358,7 @@
   window.deckFlash = deckFlash;
   window.deckMorph = morph;
   window.deckStatePages = markPrintPages;
+  window.deckSlideNumbers = slideNumbers;
   window.deckRenumber = renumber;
 })();
 
