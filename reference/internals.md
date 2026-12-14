@@ -31,6 +31,11 @@
   Stored state version 2 moved hidden flags from number keys to ids, and version 3
   does the same for stars and note edits. An older record migrates once on load.
 
+- The detached presenter window (`openPresenter`) is built by this runtime and
+  fed by `deck-stage`'s `peek()` and `key()`. It holds no state of its own beyond
+  the display size, and is released on its own pagehide, on the deck's pagehide,
+  and when `win.closed` is seen. Never send speaker text by `postMessage`.
+
 ## Testing it
 
 
@@ -38,7 +43,7 @@
 
     cd tests && npm install && npm test
 
-Forty checks, about five seconds. `tests/README.md` says what each one covers.
+About a hundred checks, about half a minute. `tests/README.md` says what each one covers.
 
 **Run it before changing `assets/deck-comments.js`, and again after.** Every
 fault ever found in this runtime was found by reading a screenshot or driving a

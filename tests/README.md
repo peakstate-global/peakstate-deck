@@ -108,6 +108,7 @@ that cannot write to it.
   column at 20% with its own sources toggle, the one global layout record read
   by a second deck, and the slide getting its full size back on close and when
   presenting.
+- **Detached presenter notes** (`presenter.spec.mjs`, fixture `deck-presenter.html`). The next-click preview equals the click that follows, over grouped, unnamed, skipped and reordered slides, from either window. One step per click or Space. Effective, edited and blank notes. Size and sources preferences. No listener growth across open and close cycles. Blocked pop-up. Present never shows notes on the main window. Reload goes stale, Detach reconnects. Narrow window shows only the next click.
 - **The chrome-free modes.** `?export` and `?audit` rendering no `.dcx` element
   at all, and presentation mode hiding the bar with `S` doing nothing.
 
