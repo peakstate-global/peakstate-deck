@@ -104,10 +104,18 @@ def composite_check(plate: Image.Image, clean: Image.Image, layers) -> list[dict
     for rgba, x, y in layers:
         comp.paste(rgba.convert("RGB"), (x, y), rgba.getchannel("A"))
     W, H = plate.size
-    wb, hb = W // BLOCK, H // BLOCK
-    crop = (0, 0, wb * BLOCK, hb * BLOCK)
-    diff = ImageChops.difference(comp.crop(crop), plate.convert("RGB").crop(crop))
-    chans = [array("f", c.convert("F").resize((wb, hb), Image.BOX).tobytes()) for c in diff.split()]
+    wb, hb = -(-W // BLOCK), -(-H // BLOCK)   # ceil: partial edge blocks count too
+    diff = ImageChops.difference(comp, plate.convert("RGB"))
+    padded = Image.new("RGB", (wb * BLOCK, hb * BLOCK))   # zero diff outside the image; rescale partial blocks to their own mean
+    padded.paste(diff)
+    chans = []
+    for c in padded.split():
+        a = array("f", c.convert("F").resize((wb, hb), Image.BOX).tobytes())
+        fx, fy = (W - (wb - 1) * BLOCK) / BLOCK, (H - (hb - 1) * BLOCK) / BLOCK
+        for i in range(wb * hb):
+            r, cc = divmod(i, wb)
+            a[i] /= (fx if cc == wb - 1 else 1) * (fy if r == hb - 1 else 1)
+        chans.append(a)
     bad = []
     for i in range(wb * hb):
         m = sum(c[i] for c in chans) / 3
@@ -147,6 +155,9 @@ def check_slide(deck: Path, mpath: Path) -> dict:
         """Open one manifest file; check its hash. Returns the image or None."""
         try:
             p = art / entry["file"]
+            if not p.resolve().is_relative_to(art.resolve()):
+                fail(f"{entry['file']} is outside the slide folder", cutout)
+                return None
             files[rel(p)] = sha256(p)
             if files[rel(p)] != entry.get("sha256"):
                 fail(f"{entry['file']} no longer matches the sha256 in cutouts.json", cutout)
@@ -157,6 +168,11 @@ def check_slide(deck: Path, mpath: Path) -> dict:
             return None
 
     plate, clean = load(plate_f), load(clean_f)
+    if plate is not None:
+        want = (plate_f.get("w"), plate_f.get("h"))
+        if plate.size != want and plate.size != (1920, 1080):
+            fail(f"plate is {plate.size[0]}x{plate.size[1]}, cutouts.json says {want[0]}x{want[1]} (the scene is 1920x1080)")
+            return {"ok": False, "files": files, "reasons": reasons}
     if plate is not None and clean is not None and plate.size != clean.size:
         fail(f"clean plate is {clean.size[0]}x{clean.size[1]} and the plate is {plate.size[0]}x{plate.size[1]}")
         clean = None

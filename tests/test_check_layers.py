@@ -75,6 +75,24 @@ try:
     a = check_layers.check_deck(ok, warn_bytes=1000)
     check(a["art_over_warn"] and "warning: art/ totals" in check_layers.report(a, 1000), "art-size warning prints over the limit")
     check(not check_layers.check_deck(ok)["art_over_warn"], "no warning under 60 MB")
+
+    # review fixes: partial edge blocks, plate size, escaping paths
+    from PIL import Image
+    pl = Image.new("RGB", (1920, 1080), (245, 240, 228)); bad = pl.copy(); bad.paste((0, 0, 0), (0, 1072, 1920, 1080))
+    check(check_layers.composite_check(bad, pl, []), "a mismatch in the last partial row of blocks (y 1072-1079) fails")
+    odd = tmp / "odd"; shutil.copytree(FIXTURE / "art" / "01-clean", odd / "art" / "06-size")
+    d6 = odd / "art" / "06-size"; m6 = json.loads((d6 / "cutouts.json").read_text())
+    for k in ("plate", "clean"):
+        Image.new("RGB", (1900, 1000), (245, 240, 228)).save(d6 / (k + ".png")); m6[k]["sha256"] = hashlib.sha256((d6 / (k + ".png")).read_bytes()).hexdigest()
+    m6["cutouts"] = []
+    (d6 / "cutouts.json").write_text(json.dumps(m6))
+    check(not check_layers.check_slide(odd, d6 / "cutouts.json")["ok"], "a plate that is not the manifest w x h fails")
+    for i, bad_path in enumerate(("../01-clean/plate.png", "/etc/hosts")):
+        d7 = odd / "art" / f"07-esc{i}"; shutil.copytree(FIXTURE / "art" / "01-clean", d7)
+        m7 = json.loads((d7 / "cutouts.json").read_text()); m7["plate"]["file"] = bad_path
+        (d7 / "cutouts.json").write_text(json.dumps(m7))
+    a = check_layers.check_deck(odd)
+    check(not a["slides"]["07-esc0"]["ok"] and not a["slides"]["07-esc1"]["ok"], "an escaping manifest path fails its slide, audit continues")
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 
