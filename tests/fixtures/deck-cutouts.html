@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<title>Cut-out test deck · peakstate-deck fixtures</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- The shipped deck.css, so the step-build and idle-loop rules under test are the real ones. -->
+<link rel="stylesheet" href="/default/deck.css">
+<style>
+  .mx-plate { background: #efe9dd; }
+  .box { background: #c95a33; }
+  .mx-sand { height: 90px; }
+</style>
+</head>
+<body>
+<!-- Slide one: a plate, four cut-outs that step in on four clicks (one per
+     entrance), and every idle loop in the library inside [data-ambient].
+     Slide two repeats two loops, so a test can see they run only on the slide
+     on screen. Slide three is a plate wrongly given loops, which must not move.
+     Slide four is a sweeping beam that also steps in. -->
+<deck-stage design-width="1920" design-height="1080">
+  <section data-slide-id="scene" data-screen-label="Scene">
+    <div class="mx-develop mx-scene" data-ambient>
+      <div class="mx-plate"></div>
+      <div id="wipe"   class="mx-cut box mx-wipe"   data-build style="left:100px;top:100px;width:300px;height:200px"></div>
+      <div id="raise"  class="mx-cut box mx-raise"  data-build style="left:500px;top:100px;width:300px;height:200px"></div>
+      <div id="arrive" class="mx-cut box mx-arrive mx-bob" data-build style="left:900px;top:100px;width:300px;height:200px"></div>
+      <div id="fill"   class="mx-cut box mx-fill"   data-build style="left:1300px;top:100px;width:300px;height:200px"></div>
+      <div id="sway"   class="mx-cut box mx-sway" style="left:100px;top:500px;width:120px;height:160px;--mx-pivot:50% 0"></div>
+      <div id="spin"   class="mx-cut box mx-spin" style="left:300px;top:500px;width:120px;height:120px"></div>
+      <div id="spinrev" class="mx-cut box mx-spin-rev" style="left:415px;top:540px;width:90px;height:90px"></div>
+      <div id="sand"   class="mx-cut mx-sand" style="left:600px;top:500px"></div>
+      <div id="snow"   class="mx-snow"><i style="left:700px;--s:1;--d:20s;--w:40px"></i><i style="left:900px;--s:.7;--d:24s;--w:-30px;animation-delay:-8s"></i><i style="left:1100px;--s:.9;--d:28s;--w:20px;animation-delay:-16s"></i></div>
+      <div id="steam"  class="mx-cut mx-steam" style="left:1300px;top:450px"><i></i><i></i><i></i></div>
+      <div id="sweep"  class="mx-cut box mx-sweep" style="left:1500px;top:700px;width:300px;height:40px;--mx-pivot:0 50%"></div>
+      <div id="lead"   class="mx-cut box mx-sway" style="left:900px;top:700px;width:300px;height:200px">
+        <div id="follow" class="box mx-follow" style="position:absolute;left:100px;top:40px;width:100px;height:100px;background:#2a2724;--mx-lag:.7s"></div>
+      </div>
+    </div>
+  </section>
+  <section data-slide-id="second" data-screen-label="Second">
+    <div class="mx-scene" data-ambient>
+      <div class="mx-plate"></div>
+      <div id="sway2" class="mx-cut box mx-sway" style="left:100px;top:500px;width:120px;height:160px"></div>
+      <div id="spin2" class="mx-cut box mx-spin" style="left:300px;top:500px;width:120px;height:120px"></div>
+    </div>
+  </section>
+  <section data-slide-id="plates" data-screen-label="Plates">
+    <div class="mx-scene" data-ambient>
+      <div id="badplate" class="mx-plate mx-sway"></div>
+      <div id="badwrap" class="mx-bob" style="position:absolute;inset:0"><div class="mx-plate"></div></div>
+    </div>
+  </section>
+  <section data-slide-id="beam" data-screen-label="Beam">
+    <div class="mx-scene" data-ambient>
+      <div class="mx-plate"></div>
+      <div id="beam" class="mx-cut box mx-arrive mx-sweep" data-build style="left:500px;top:500px;width:300px;height:40px"></div>
+    </div>
+  </section>
+</deck-stage>
+<script src="deck-stage.js"></script>
+<script src="deck-tools.js"></script>
+</body>
+</html>

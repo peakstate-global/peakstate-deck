@@ -349,6 +349,66 @@ Entrances fill backwards only, so the settled frame is the slide's own CSS,
 which is what print and export show. `?motion` measures the entrances: the
 longest family settles about 2s after arrival.
 
+## Cut-outs: step-builds and idle loops
+
+An illustrated slide is one scene in plate coordinates (1920x1080): the clean
+plate, then each cut-out at its `x`, `y`, `w` and `h` from `cutouts.json`,
+never resized or moved. The scene is an `mx-develop` wrapper, so a
+choreography change develops the plate and leaves every build to its click.
+
+```html
+<div class="mx-develop mx-scene" data-ambient>
+  <img class="mx-plate" src="art/<id>/clean.webp" alt="">
+  <img class="mx-cut mx-arrive" data-build src="art/<id>/<name>.webp" alt=""
+       style="left:812px; top:430px; width:240px; height:310px">
+  <img class="mx-cut mx-sway" src="art/<id>/sign.webp" alt=""
+       style="left:1290px; top:164px; width:382px; height:201px; --mx-pivot:191px 5px">
+</div>
+```
+
+**Step-builds.** A cut-out with `data-build` is fully invisible before its
+click: `opacity: 0` and `visibility: hidden`, so no faded ghost and no hit
+area. Pick one entrance:
+
+| Class | Entrance | Suits |
+|---|---|---|
+| `mx-wipe` | Wipes in left to right with a 14px rise (0.9s) | A curve, a line, a path |
+| `mx-raise` | Comes up 46px out of what is behind it, tipped 1.5deg (0.55s) | A placard raised in a crowd |
+| `mx-arrive` | Settles 10px down into place from 96% (0.6s) | People or a camp arriving |
+| `mx-fill` | Fills up from its bottom edge (0.85s) | A bar, a stack, a level |
+
+**Idle loops.** Each runs only inside `[data-ambient]` (so `?motion` counts
+it as ambient) and only on the slide on screen. Put the loop on the one part
+that moves. A loop never moves a plate: one on an `.mx-plate`, or on anything
+that holds one, is switched off, because a moving plate reads as blur.
+Entrances own `transform`, `clip-path` and `opacity`; loops own the
+individual `rotate`, `translate` and `scale` properties, so one cut-out can
+take both. On a cut-out with both, the loop's pivot wins, and the entrance
+turns about it too.
+
+| Class | Loop | Knobs |
+|---|---|---|
+| `mx-sway` | Rotates 0.35deg each way every 6s | `--mx-pivot` (top centre), `--mx-period` |
+| `mx-bob` | Rocks 0.18deg and dips 3px every 7.5s | `--mx-pivot` (50% 80%), `--mx-period` |
+| `mx-spin` | One turn every 24s. Flat objects only | `--mx-pivot` (centre), `--mx-period` |
+| `mx-spin-rev` | The same, the other way, for the meshing cog | as `mx-spin` |
+| `mx-sand` | A 3px stream of grains runs down every 0.5s | set its `height` |
+| `mx-snow` | Flakes fall the slide's height; each `<i>` sets `left`, `--s`, `--d`, `--w` | per flake |
+| `mx-steam` | Three wisps (`<i></i>` x3) rise and fade every 4.2s | position the box |
+| `mx-sweep` | A beam turns through you every 9s, eased, dimming on the far side | `--mx-pivot` (the lamp), `--mx-period` |
+| `mx-follow` | Rotates 1deg each way every 7s, `--mx-lag` (0.7s) behind its lead | `--mx-lag`, `--mx-pivot`, `--mx-period` |
+
+- **Spin is for flat objects only:** a cog face on, a clock hand (`--mx-period:
+  60s`). A drawn 3D object turned by a 2D transform reads as a cut-out.
+  Meshing cogs alternate `mx-spin` and `mx-spin-rev`, each period set from its
+  tooth count.
+- **Follow** goes inside its lead (a cut-out with `mx-sway` or `mx-bob`) and
+  takes the lead's period (its default, or the `--mx-period` set on it), so it
+  answers the same swing a beat later.
+- **Settled frame.** Print, `?export`, `?audit` and reduced motion stop every
+  loop with each cut-out at rest where the plate drew it, every build shown
+  (print, `?export`, `?audit`), and snow and steam hidden.
+
 ## Slides a delivery does not use
 
 Mark them in the generator rather than deleting them:
