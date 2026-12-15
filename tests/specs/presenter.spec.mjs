@@ -2,7 +2,7 @@
    its stage. The check that matters is the prediction: after every click, the
    "next click" preview must equal what the main stage then shows. */
 import { test, expect } from '@playwright/test';
-import { openDeck } from './helpers.mjs';
+import { openDeck, copyPayload } from './helpers.mjs';
 
 const DECK = '/deck-presenter.html';
 
@@ -145,7 +145,7 @@ test('opening twice focuses one window; close and reopen never grow the listener
   await detach2(page);
   expect(context.pages().length).toBe(2);
 });
-const dock = (pop) => pop.evaluate(() => document.getElementById('dock').click());
+const dock = (pop) => pop.close();
 async function detach2(page) {
   const [pop] = await Promise.all([page.waitForEvent('popup'), page.locator('.dcx-tray [data-a="detach"]').click()]);
   await pop.waitForSelector('#note');
@@ -347,7 +347,7 @@ test('the mini toolbar toggles notes directly during Present without exposing th
   const pop = await openMini(page);
   await expect(btn).toHaveAttribute('aria-pressed', 'true');
   await expect(pop.locator('#note')).toHaveText('Intro note.');
-  await expect(pop.locator('#dock')).toHaveText('Close notes');
+  await expect(pop.locator('#dock')).toHaveCount(0);
   await pop.locator('#next').click();
   expect(await actual(page)).toEqual(['shops']);
   await Promise.all([pop.waitForEvent('close'), toggleNotes(page)]);
@@ -434,3 +434,77 @@ for (const mode of ['denied', 'ignored']) {
     await expect(pop.locator('#note')).toBeVisible();
   });
 }
+
+test('the presenter controls have their own line across window sizes', async ({ page }) => {
+  await openDeck(page, DECK);
+  const pop = await detach(page);
+  for (const width of [240, 280, 320, 390, 458, 700, 701, 1100]) {
+    await pop.setViewportSize({ width, height: 790 });
+    const fits = await pop.evaluate(() => {
+      const controls = [...document.querySelectorAll('header button, header input')];
+      const top = controls[0].offsetTop;
+      const bottom = document.querySelector('#pos').getBoundingClientRect().bottom;
+      return document.querySelector('#next').offsetTop === document.querySelector('#prev').offsetTop &&
+        controls.length === 6 && top > bottom && controls.every(el =>
+        el.offsetTop === top && el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth);
+    });
+    expect(fits, String(width)).toBe(true);
+  }
+});
+
+test('editing is explicit, saves immediately and releases navigation on Done or Escape', async ({ page }) => {
+  await openDeck(page, DECK);
+  const pop = await detach(page);
+  const editor = pop.locator('#editor');
+  await pop.locator('#note').click();
+  await expect(editor).toBeHidden();
+  await pop.keyboard.press('ArrowRight');
+  await expect(pop.locator('#note')).toContainText('Shops note.');
+  await pop.locator('#edit').click();
+  await expect(editor).toBeFocused();
+  await editor.fill('One line.\nAnother line.');
+  const before = await actual(page);
+  await pop.keyboard.press('ArrowLeft');
+  await pop.keyboard.press('Space');
+  expect(await actual(page)).toEqual(before);
+  await pop.locator('#edit').click();
+  await expect(editor).toBeHidden();
+  await expect(pop.locator('#note')).toBeFocused();
+  await pop.keyboard.press('ArrowLeft');
+  await expect(pop.locator('#note')).toHaveText('Intro note.');
+  await pop.keyboard.press('ArrowRight');
+  await expect(pop.locator('#note')).toHaveText('One line.\nAnother line .');
+  await pop.locator('#edit').click();
+  await editor.fill('');
+  await pop.keyboard.press('Escape');
+  await expect(pop.locator('#note')).toBeFocused();
+  await pop.close();
+  await expect(page.locator('.dcx-tray textarea')).toHaveValue('');
+});
+
+test('changing the slide from the main window leaves the edit on its own slide', async ({ page }) => {
+  await openDeck(page, DECK);
+  const pop = await detach(page);
+  await pop.locator('#edit').click();
+  await pop.locator('#editor').fill('New intro');
+  await page.keyboard.press('ArrowRight');
+  await expect(pop.locator('#editor')).toBeHidden();
+  await expect(pop.locator('#note')).toContainText('Shops note.');
+  await pop.keyboard.press('ArrowLeft');
+  await expect(pop.locator('#note')).toHaveText('New intro');
+});
+
+test('the review export includes a presenter edit after reload', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openDeck(page, DECK);
+  const pop = await detach(page);
+  await pop.locator('#edit').click();
+  await pop.locator('#editor').fill('Revised opening.');
+  await pop.close();
+  await expect(page.locator('.dcx-tray textarea')).toHaveValue('Revised opening.');
+  await page.reload();
+  await expect(page.locator('.dcx-tray textarea')).toHaveValue('Revised opening.');
+  await page.locator('.dcx-tray [data-a="close"]').click();
+  const payload = await copyPayload(page);
+  expect(payload.noteEdits).toMatchObject([{ previousNote: 'Intro note.', note: 'Revised opening.' }]);
+});

@@ -191,7 +191,8 @@
   // Any unsent change makes the deck dirty: a comment, a rewritten note, a
   // star, a slide shown or hidden, a new order. Copying the payload clears it,
   // so the count badge answers "does this need resubmitting?" at a glance.
-  function touch() { state.dirty = true; state.lastEdit = Date.now(); save(); render(); presenterSync(); }
+  function saveReview() { state.dirty = true; state.lastEdit = Date.now(); save(); render(); }
+  function touch() { saveReview(); presenterSync(); }
 
   var HL_OK = typeof CSS !== 'undefined' && CSS.highlights && typeof Highlight === 'function';
 
@@ -258,6 +259,10 @@
   function keyAt(n) { return idOf(slideNode(n)); }
   function origNoteAt(n) { var s = slideNode(n); return originalNote(s ? buildNo(s) : n); }
   function editAt(n) { return (state.noteEdits || {})[keyAt(n)]; }
+  function writeNote(n, value) {
+    if (value === origNoteAt(n)) delete state.noteEdits[keyAt(n)];
+    else state.noteEdits[keyAt(n)] = value;
+  }
   function noteFor(n) {
     var e = editAt(n);
     return e === undefined ? origNoteAt(n) : e;
@@ -696,9 +701,7 @@
   tray.addEventListener('input', function (e) {
     if (e.target.tagName !== 'TEXTAREA') return;
     var cur = currentSlide();
-    var v = e.target.value;
-    if (v === origNoteAt(cur.index)) delete state.noteEdits[keyAt(cur.index)];
-    else state.noteEdits[keyAt(cur.index)] = v;
+    writeNote(cur.index, e.target.value);
     touch(); paintTray(true);
   });
   tray.addEventListener('click', function (e) {
@@ -731,11 +734,16 @@
   var PRES_CSS = [
     'html,body{margin:0}',
     'body{background:#181615;color:#fffaf1;font:16px/1.3 system-ui,sans-serif;box-sizing:border-box;height:100dvh;',
-    '  padding:14px 24px;display:grid;gap:12px;grid-template-rows:auto auto minmax(0,1fr) auto auto;overflow:hidden}',
+    '  padding:14px clamp(8px,4vw,24px);display:grid;grid-template-columns:minmax(0,1fr);gap:12px;grid-template-rows:auto auto minmax(0,1fr) auto auto;overflow:hidden}',
     'header,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}',
+    'header .tools{flex:0 0 100%;display:grid;gap:clamp(3px,1.3vw,8px);grid-template-columns:1fr 1.15fr 1fr 1.35fr 1.8fr 1.35fr}',
+    'header .tools>*{min-width:0;width:100%;box-sizing:border-box;min-height:32px;padding:4px 0;border-radius:7px;',
+    '  font-size:clamp(10px,3.6vw,14px);text-align:center;white-space:nowrap}',
+    '#size{appearance:textfield}#size::-webkit-inner-spin-button,#size::-webkit-outer-spin-button{appearance:none;margin:0}',
+    '#edit{color:#e5c36e}#edit[aria-pressed=true]{background:#e5c36e;color:#181615}',
     'header{padding-bottom:10px;border-bottom:1px solid #3e3934}',
     'footer{padding-top:10px;border-top:1px solid #3e3934}',
-    'h1{font-size:20px;margin:0;min-width:0;flex:1 1 200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    'h1{font-size:20px;margin:0;min-width:0;flex:1 1 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.pos{color:#d6cbbc;font-size:15px}',
     'input{width:4.2em;background:#262321;border:1px solid #5a534c;border-radius:8px;padding:7px 6px;text-align:right}',
     'button,input{font:600 15px system-ui,sans-serif;color:inherit}',
@@ -755,14 +763,16 @@
     '.fr .none{position:absolute;inset:0;display:grid;place-items:center;background:#262321;color:#d6cbbc;font-size:18px}',
     '.fr .none[hidden]{display:none}',
     '.warn{color:#d6cbbc;font-size:12px;margin:4px 0 0;min-height:1em}',
-    '#note{white-space:pre-wrap;font:30px/1.37 Georgia,serif;overflow:auto;min-height:0;overflow-wrap:anywhere;',
+    '#editor{box-sizing:border-box;background:#262321;color:inherit;resize:none;border:1px solid #e5c36e;border-radius:6px;padding:8px;width:100%;height:100%}',
+    '#note,#editor{white-space:pre-wrap;font:30px/1.37 Georgia,serif;overflow:auto;min-height:0;overflow-wrap:anywhere;',
     '  scrollbar-gutter:stable;padding-right:6px}',
     '#note:empty::before{content:"No note for this slide.";color:#8b8079}',
     '#src{max-height:22dvh;overflow:auto;color:#d6cbbc;font-size:15px;white-space:pre-wrap;border-top:1px dashed #5a534c;padding-top:8px}',
     '#src[hidden]{display:none}',
     '#stale{display:none;background:#a93d1a;padding:8px 12px;border-radius:8px}',
     'body.stale #stale{display:block}',
-    '#count{margin-right:auto;color:#d6cbbc;font-size:15px}',
+    '#count{flex:1 1 0;min-width:0;overflow-wrap:anywhere;color:#d6cbbc;font-size:15px}',
+    '@media(max-width:400px){footer{gap:6px}footer button{font-size:13px;min-height:32px;padding:6px 8px}#count{font-size:12px}}',
     // A narrow window shows only the next click: the audience screen already shows the current slide.
     '@media (max-width:700px){article{grid-template-columns:1fr;max-width:calc((100dvh - 300px)*var(--ratio))}',
     '  article figure:first-child{display:none}}'
@@ -1006,15 +1016,19 @@
     doc.body.append(
       pe(doc, 'header', {}, [
         pe(doc, 'h1', { id: 'title' }), pe(doc, 'span', { 'class': 'pos', id: 'pos', 'aria-live': 'polite' }),
-        B('less', 'A−', { 'aria-label': 'Smaller notes' }),
-        size, B('more', 'A+', { 'aria-label': 'Larger notes' }), B('reset', 'Reset', { 'aria-label': 'Reset note size to 100 percent' }),
-        B('srcs', 'Sources', { 'aria-pressed': 'false' }), B('dock', 'Close notes')
+        pe(doc, 'div', { 'class': 'tools', role: 'group', 'aria-label': 'Note controls' }, [
+          B('less', 'A−', { 'aria-label': 'Smaller notes' }), size, B('more', 'A+', { 'aria-label': 'Larger notes' }),
+          B('reset', 'Reset', { 'aria-label': 'Reset note size to 100 percent' }),
+          B('srcs', 'Sources', { 'aria-pressed': 'false' }),
+          B('edit', 'Edit', { 'aria-pressed': 'false', 'aria-controls': 'editor' })
+        ])
       ]),
       pe(doc, 'article', {}, [
         pe(doc, 'figure', {}, [lab1, pe(doc, 'div', { 'class': 'fr' }, [f1]), w1]),
         pe(doc, 'figure', {}, [lab2, pe(doc, 'div', { 'class': 'fr' }, [f2, none]), w2])
       ]),
       pe(doc, 'div', { id: 'note', tabindex: '0', role: 'region', 'aria-label': 'Speaker notes' }),
+      pe(doc, 'textarea', { id: 'editor', hidden: '', 'aria-label': 'Edit speaker notes. Changes save automatically. Escape to finish.' }),
       pe(doc, 'div', { id: 'src', hidden: '', role: 'region', 'aria-label': 'Sources, not spoken' }),
       pe(doc, 'footer', {}, [
         pe(doc, 'span', { id: 'stale', role: 'alert', text: 'Connection to the deck lost. Reload the deck, then press Detach there.' }),
@@ -1074,6 +1088,27 @@
       if (live) warnEl.textContent = 'Live content (video, canvas, embeds) is not shown in this preview.';
     }
 
+    var editor = q('#editor'), edit = q('#edit'), reader = q('#note');
+    function setEditing(active) {
+      var scroll = active ? reader.scrollTop : editor.scrollTop;
+      if (active) editor.value = noteFor(currentSlide().index);
+      reader.hidden = active;
+      editor.hidden = !active;
+      edit.textContent = active ? 'Done' : 'Edit';
+      edit.setAttribute('aria-pressed', String(active));
+      var target = active ? editor : reader;
+      target.focus({ preventScroll: true });
+      target.scrollTop = scroll;
+    }
+    edit.onclick = function () { setEditing(editor.hidden); };
+    editor.oninput = function () {
+      var cur = currentSlide();
+      // A slide change may arrive before the queued preview redraw.
+      if (editor.hidden || idOf(cur.node) !== d.noteId) return;
+      writeNote(cur.index, editor.value);
+      reader.textContent = editor.value;
+      saveReview();   // Typing leaves the preview frames intact.
+    };
     function draw() {
       d.pending = false;
       if (d.closed) return;
@@ -1098,14 +1133,17 @@
       q('#count').textContent = steps.length ? 'Reveals ' + groups(shown) + ' of ' + groups(steps) : 'No reveals on this slide';
       // Scroll position survives a reveal and resets on a different slide.
       var id = idOf(node), note = noteFor(cur.index), noteEl = q('#note');
-      if (d.noteId !== id) { d.noteId = id; noteEl.scrollTop = 0; }
+      if (d.noteId !== id) {
+        if (!editor.hidden) setEditing(false);
+        d.noteId = id;
+        noteEl.scrollTop = 0;
+      }
       if (noteEl.textContent !== note) noteEl.textContent = note;
       var src = sourcesFor(cur.node), srcEl = q('#src');
       srcEl.textContent = src ? 'Sources · not spoken\n' + src : 'No sources for this slide.';
       srcEl.hidden = !pref.src;
       q('#srcs').setAttribute('aria-pressed', pref.src ? 'true' : 'false');
-      q('#dock').textContent = state.trayOpen && !performing ? 'Dock notes' : 'Close notes';
-      noteEl.style.fontSize = (30 * pref.size / 100) + 'px';
+      editor.style.fontSize = noteEl.style.fontSize = (30 * pref.size / 100) + 'px';
       size.value = pref.size;
       q('#less').disabled = pref.size <= 60;
       q('#more').disabled = pref.size >= 250;
@@ -1150,13 +1188,16 @@
     size.onchange = function () { zoom(size.value); };
     q('#reset').onclick = function () { zoom(100); };
     q('#srcs').onclick = function () { pref.src = !pref.src; savePref(); sync(); };
-    q('#dock').onclick = closePresenter;
     q('#next').onclick = function () { st.next(); };
     q('#prev').onclick = function () { st.prev(); };
     // The stage's own key mapping, so both windows agree. Typing, selecting,
     // system shortcuts and Escape stay local: Escape never reaches the stage.
     win.addEventListener('keydown', function (e) {
-      if (d.closed || e.key === 'Escape') return;
+      if (d.closed) return;
+      if (!editor.hidden && (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey)))) {
+        e.preventDefault(); setEditing(false); return;
+      }
+      if (e.key === 'Escape') return;
       var t = e.target;
       if (t && t.closest && t.closest('input,select,textarea,[contenteditable]')) return;
       if ((e.key === ' ' || e.key === 'Spacebar') && t && t.closest && t.closest('button')) return;   // the button's own click acts once
@@ -1171,7 +1212,7 @@
       // The deck is going away: leave the window up, but make it say so and stop obeying.
       try {
         doc.body.classList.add('stale');
-        Array.prototype.forEach.call(doc.querySelectorAll('button,input'), function (n) { n.disabled = true; });
+        Array.prototype.forEach.call(doc.querySelectorAll('button,input,textarea'), function (n) { n.disabled = true; });
       } catch (e) {}
       releasePresenter();
     };
@@ -2197,8 +2238,7 @@
     ta.value = noteFor(n);
     ta.placeholder = 'What the presenter says, does, or must not forget on this slide.';
     ta.addEventListener('input', function () {
-      if (ta.value === origNoteAt(n)) delete state.noteEdits[keyAt(n)];
-      else state.noteEdits[keyAt(n)] = ta.value;
+      writeNote(n, ta.value);
       noteBox.querySelector('.edited').hidden = editAt(n) === undefined;
       touch(); paintTray(); renderOv();
     });
