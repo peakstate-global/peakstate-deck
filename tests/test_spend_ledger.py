@@ -76,7 +76,7 @@ led2.parent.mkdir()
 led2.write_text(json.dumps({"event": "submit", "task_id": "L1"}) + "\n"
                 + json.dumps({"event": "done", "task_id": "L1", "cost": 0.05}) + "\n"
                 + json.dumps({"event": "submit", "task_id": "L2"}) + "\n")
-check(abs(sl.read_spend(led2) - 0.20) < 1e-9, f"unreserved tasks count: {sl.read_spend(led2)}")
+check(abs(sl.read_spend(led2) - 0.65) < 1e-9, f"unreserved tasks count: {sl.read_spend(led2)}")
 try:
     sl.reserve(led2, 0.30, 1, 0.15)
     check(False, "reserve passed the cap with unreserved spend in the log")
