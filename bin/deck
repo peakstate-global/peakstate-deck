@@ -2,6 +2,7 @@
 """deck — scaffold a deck that builds and opens straight away.
 
     bin/deck init <folder> [--theme <name|path|none>] [--illustrated [--cap <usd>]]
+    bin/deck check-layers <deck-dir>
     bin/deck layers <deck-dir> <flat-image> --name <stem> [--quality 1K|2K|4K]
                     [--force] [--task-log <file>] [--cap <usd>]
                     [--blink] [--blink-check <png>]
@@ -767,7 +768,26 @@ def layers_main(argv: list[str]) -> None:
         sys.exit(EXIT_BLINK_FAILED if reasons else 0)
 
 
+def check_layers_main(argv: list[str]) -> None:
+    """bin/deck check-layers <deck>: exit 0 when every slide passes, 3 when any fails (SPEC S9)."""
+    need_pillow()
+    if len(argv) != 1 or argv[0].startswith("-"):
+        print(f"usage error: check-layers takes one deck folder\n\n{__doc__}", file=sys.stderr)
+        sys.exit(EXIT_USAGE)
+    deck = Path(argv[0]).expanduser().resolve()
+    sys.path.insert(0, str(REPO / "scripts"))
+    import check_layers
+    if not list((deck / "art").glob("*/cutouts.json")):
+        print(f"{deck} has no art/<id>/cutouts.json to check", file=sys.stderr)
+        sys.exit(EXIT_REFUSED)
+    audit = check_layers.check_deck(deck)
+    print(check_layers.report(audit))
+    sys.exit(0 if audit["ok"] else EXIT_SPLIT_FAILED)
+
+
 def main(argv: list[str]) -> None:
+    if len(argv) >= 1 and argv[0] == "check-layers":
+        return check_layers_main(argv[1:])
     if len(argv) >= 1 and argv[0] == "layers":
         return layers_main(argv[1:])
     if len(argv) < 2 or argv[0] != "init":

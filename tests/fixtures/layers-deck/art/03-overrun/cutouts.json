@@ -1,0 +1,29 @@
+{
+  "plate": {
+    "file": "plate.png",
+    "sha256": "7728ba491670d148a90c361c594766a2f2987b85ed76599c5ab1bd2efdc40111",
+    "w": 1920,
+    "h": 1080
+  },
+  "clean": {
+    "file": "clean.png",
+    "sha256": "771bc8d7794ac9073f0fd003056b33f65aab692d1ae1950e91dede2a03d8a37f"
+  },
+  "cutouts": [
+    {
+      "name": "sign",
+      "x": 596,
+      "y": 296,
+      "w": 349,
+      "h": 309,
+      "file": "sign.png",
+      "sha256": "09ea7bd35b2abe11849a1d79fc471f517c9095bcd55c44a26fcccefad628f482",
+      "prompt_box": [
+        594,
+        294,
+        906,
+        606
+      ]
+    }
+  ]
+}
