@@ -18,3 +18,16 @@ One word, one meaning. Use these terms exactly in code comments, docs and ticket
 | **Idle drift** | The slow loop that moves each layer of a stack by its `--depth` while the slide is still. Not push parallax, which moves layers only during a slide change. |
 | **Character loop** | A small ambient loop on a character layer: breathe, sway or blink. |
 | **Settled frame** | What a slide shows with all motion stopped: print, `?export`, `?audit` and reduced motion. For a layer stack, it matches the flat illustration. |
+| **Drawn mode** | The default way to make a deck: inline SVG and CSS, no image spend. |
+| **Illustrated mode** | The opt-in way: concepts, a selection brief, 2K final art and cut-outs, set by `bin/deck init --illustrated`, with a per-deck image spend cap. |
+| **Concept** | A 1K Nano Banana 3 image of one slide idea, with its headline, number and source drawn in. Cheap, for choosing. |
+| **Selection brief** | The brief that asks, per outline step, which concepts to keep (Sequence, One slide or Set). |
+| **Final art** | The 2K redraw of an approved concept with all slide text stripped. Live HTML text goes over it. |
+| **Plate** | The final art of one slide, the source every cut-out is cut from. |
+| **Clean plate** | The plate with every moving object painted out. |
+| **Cut-out** | One moving object, deep-etched from the plate, stored cropped with its x and y in plate coordinates (`cutouts.json`). Never resized or moved. Not a layer stack layer, which is full-canvas. |
+| **Deep-etch** | A cut along the object's outline, so the cut-out holds that object and nothing else. |
+| **Layer audit** | `bin/deck check-layers`: the composite check and the island check, written to `art/layers-audit.json` and enforced by `?audit`. |
+| **Click-state sheet** | One image of every click of every built slide, with each cut-out alone on a checkerboard. |
+| **Choreography** | The `transition="choreo"` slide change: the old slide leaves, then the new one builds in families, while the brand and footer stay. |
+| **Idle-loop library** | The named `mx-` loops (sway, bob, spin, sand, snow, steam, sweep, follow) for cut-outs. |
