@@ -354,6 +354,24 @@ v) Check `index.html?audit` reports all five slides clean, then ask the user to 
    sample. Apply the comments to the kit, not to the sample.
 vi) Delete `<tmp>`.
 
+## Illustrated decks: the kit's prompts and author
+
+A deck made with `bin/deck init <folder> --illustrated [--cap <usd>]` (default cap US$15) copies
+two optional kit files into `<deck>/Working/` as an authoring snapshot. A kit that lacks them
+still makes the deck. Illustrated commands that need `prompts.json` refuse until it exists.
+
+`prompts.json` holds the house image style. `{CHARACTER:<name>}` in a concept prompt is replaced
+by that character's string. `reference/prompts.example.json` is a neutral starting point.
+
+`author.json` names the author for the provenance block:
+
+```json
+{
+  "author": "A. Writer",
+  "attribution_lead": "Concepts, arc, and stories written by A. Writer."
+}
+```
+
 ## Several kits
 
 - Every run adds a kit under `<config>/themes/`. `ls <config>/themes` lists them.

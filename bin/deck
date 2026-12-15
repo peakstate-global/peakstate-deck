@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """deck — scaffold a deck that builds and opens straight away.
 
-    bin/deck init <folder> [--theme <name|path|none>]
+    bin/deck init <folder> [--theme <name|path|none>] [--illustrated [--cap <usd>]]
     bin/deck layers <deck-dir> <flat-image> --name <stem> [--quality 1K|2K|4K]
                     [--force] [--task-log <file>] [--cap <usd>]
                     [--blink] [--blink-check <png>]
@@ -175,7 +175,7 @@ folder's `fonts/`.
 """
 
 
-def init(target: Path, theme_name: str | None) -> None:
+def init(target: Path, theme_name: str | None, illustrated: bool = False, cap: float = 15.0) -> None:
     if target.exists() and any(target.iterdir()):
         sys.exit(f"{target} is not empty")
     (target / "slides").mkdir(parents=True, exist_ok=True)
@@ -228,6 +228,18 @@ def init(target: Path, theme_name: str | None) -> None:
         # order, so the brand hooks work either way.
         head += [f'<link rel="stylesheet" href="{n}">'
                  for n in theme.get("copy", []) if n.endswith(".css")]
+
+    if illustrated:
+        # deck.json, never theme.json: the exporter reads any theme.json as a custom theme.
+        (target / "deck.json").write_text(json.dumps(
+            {"mode": "illustrated", "image_cap_usd": cap,
+             "kit": (theme.get("name") or theme_dir.name) if theme_dir else None}, indent=2) + "\n")
+        # An authoring snapshot, so later commands never need to find the kit again.
+        # A kit with no prompts.json still inits; concepts and final refuse later.
+        (target / "Working").mkdir()
+        for name in ("prompts.json", "author.json"):
+            if theme_dir and (theme_dir / name).is_file():
+                shutil.copy2(theme_dir / name, target / "Working" / name)
 
     (target / "slides" / "01-title.html").write_text(slide)
     (target / "build.py").write_text(
@@ -767,7 +779,20 @@ def main(argv: list[str]) -> None:
             print("usage error: --theme needs a value (name, path or none)", file=sys.stderr)
             sys.exit(2)
         theme = argv[i + 1]
-    init(Path(argv[1]).expanduser().resolve(), theme)
+    cap = 15.0
+    if "--cap" in argv:
+        i = argv.index("--cap")
+        try:
+            cap = float(argv[i + 1])
+            if not math.isfinite(cap) or cap <= 0:
+                raise ValueError
+        except (IndexError, ValueError):
+            print("usage error: --cap needs a positive number of US dollars", file=sys.stderr)
+            sys.exit(2)
+        if "--illustrated" not in argv:
+            print("usage error: --cap needs --illustrated", file=sys.stderr)
+            sys.exit(2)
+    init(Path(argv[1]).expanduser().resolve(), theme, "--illustrated" in argv, cap)
 
 
 if __name__ == "__main__":
