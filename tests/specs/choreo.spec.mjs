@@ -209,3 +209,31 @@ test('on a linked choreo change the footer and brand travel by FLIP, not a morph
   expect(await ids(page, '#foot4')).toEqual(['mx-flip']);
   expect(await ids(page, '#brand4')).not.toContain('deck-morph');
 });
+
+test('on a linked choreo change the words still enter by family, with or without a shared key', async ({ page }) => {
+  await openHooks(page);
+  for (const id of ['two', 'three']) { await to(page, id); await page.waitForTimeout(900); }
+  await to(page, 'four');
+  expect(await ids(page, '#ink4')).toEqual(['mx-ink']);
+  await page.waitForTimeout(900);
+  await to(page, 'five');
+  expect(await ids(page, '#ink5')).toEqual(['mx-ink']);
+});
+
+test('a brand nested in a wrapper still travels by FLIP on a linked change', async ({ page }) => {
+  await openHooks(page);
+  for (const id of ['two', 'three', 'four']) { await to(page, id); await page.waitForTimeout(900); }
+  await to(page, 'five');
+  expect(await ids(page, '#brand5')).toEqual(['mx-flip']);
+});
+
+test('an element at authored opacity enters and leaves at that opacity, never 1', async ({ page }) => {
+  await openHooks(page);
+  await to(page, 'two');
+  const ops = (sel, id) => page.evaluate(([s, i]) => document.querySelector(s).getAnimations()
+    .filter((a) => a.id === i)[0].effect.getKeyframes().map((k) => Number(k.opacity)), [sel, id]);
+  expect((await ops('#dim', 'mx-rise')).at(-1)).toBeCloseTo(0.5);
+  await page.waitForTimeout(1200);
+  await to(page, 'three');
+  expect((await ops('#dim', 'mx-exit'))[0]).toBeCloseTo(0.5);
+});

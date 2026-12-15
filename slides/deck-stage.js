@@ -2063,7 +2063,9 @@
     // map for the first time is usually a keying artefact rather than a new
     // object, and fading something the reader can already see is a flicker.
     var lead = 0;
-    if (linked) {
+    // Under choreo the families own every entrance that does not travel, so
+    // morph fades nothing here: only the real travellers are morph's.
+    if (linked && !choreoOn()) {
       // Everything on the arriving slide that does not travel waits until the
       // travellers have landed, so the eye follows the morph first and reads
       // the rest of the slide after it. Keyed or not: a card body with no
@@ -2077,9 +2079,6 @@
         Array.prototype.forEach.call(el.children, function (c) {
           // The running header and footer belong to the deck, not the slide.
           if (matched.indexOf(c) > -1 || c.matches('.hd, .ft')) return;
-          // Under choreo the footer and brand travel by its FLIP. A fade here
-          // would claim them and leave them to cut. One owner per element.
-          if (choreoOn() && c.matches('.slide-foot, .mx-brand')) return;
           // A click build not yet built is hidden by CSS; a fade would show it,
           // then drop it again when the fade ends.
           if (c.matches('[data-build]:not([data-built])')) return;
@@ -2308,6 +2307,15 @@
     if (!el || !el.animate) return null;
     o.fill = o.fill || 'backwards';
     o.id = id;
+    // Keyframe opacity is a share of the element's authored opacity, so a
+    // drawing set at .5 enters to .5 and leaves from .5, never snapping via 1.
+    // ponytail: read while no choreo animation holds it; a morph fade still
+    // running on the element would be read as its authored value.
+    var a = +getComputedStyle(el).opacity;
+    if (a < 1) kf = kf.map(function (k) {
+      if (k.opacity === undefined) return k;
+      var c = Object.assign({}, k); c.opacity = k.opacity * a; return c;
+    });
     return el.animate(kf, o);
   }
   // Everything morph animated on the arriving slide is morph's.
