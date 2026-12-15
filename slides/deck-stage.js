@@ -2270,6 +2270,319 @@
     });
   }
 
+  /* ── Choreography: <deck-stage transition="choreo"> ──────────────────────
+     Ported from a hand-tuned workshop deck (its general half only). Every
+     forward change is an exit, then an entrance:
+
+     - The outgoing slide is held on top with a clear background while its
+       parts leave: art blurs and fades, words lift away (about 0.45 s). The
+       footer stays where it is; only its source line (.mx-source) and its
+       number fade.
+     - The incoming slide builds in families: .mx-develop art develops out of
+       the paper, .mx-ink headlines soak in left to right, .mx-count numbers run
+       up from zero, .mx-stamp numbers thump down. Unmarked parts take a default:
+       h1/h2 ink, an image or a layer stack develops, anything else rises.
+     - The brand (.mx-brand) and the footer travel to their new place (FLIP)
+       when they moved.
+
+     One owner per element: morph() runs first, and anything it animated is left
+     alone here. Push stays off (push() runs only for transition="push").
+     Entrances fill backwards only, so the settled frame is the slide's own CSS.
+     A key or click during a change lands it. Going back fades in 0.28 s to the
+     settled slide; reduced motion gets a 0.2 s crossfade. Print, ?export and
+     ?audit (data-builds-all) get no motion. Every animation here has an id
+     starting `mx-`, and the next change releases all of them. */
+  var EASE_OUT = 'cubic-bezier(.2,.8,.2,1)', EASE_IN = 'cubic-bezier(.55,0,.8,.3)';
+  var INOUT = 'cubic-bezier(.65,0,.35,1)';
+  var MELT = 460, CT0 = 180;
+  var ART = '.mx-develop, img, picture, video, .deck-layers';
+  function choreoOn() {
+    var st = document.querySelector('deck-stage');
+    return !!(st && st.getAttribute('transition') === 'choreo');
+  }
+  function mxA(el, id, kf, o) {
+    if (!el || !el.animate) return null;
+    o.fill = o.fill || 'backwards';
+    o.id = id;
+    return el.animate(kf, o);
+  }
+  // Everything morph animated on the arriving slide is morph's.
+  function claimedBy(sec) {
+    var out = [];
+    sec.getAnimations({ subtree: true }).forEach(function (a) {
+      if (a.id === 'deck-morph' && a.effect && a.effect.target) out.push(a.effect.target);
+    });
+    return out;
+  }
+  function owned(el, claimed) {
+    return claimed.some(function (c) { return c === el || el.contains(c) || c.contains(el); });
+  }
+
+  var held = null;
+  function choreoRelease() {
+    if (!held) return;
+    var h = held; held = null;
+    clearTimeout(h.timer);
+    h.sec.classList.remove('mx-out', 'mx-clear');        // hidden first, then reset
+    h.anims.forEach(function (a) { try { a && a.cancel(); } catch (e) {} });
+  }
+  function hold(sec, clear, dur) {
+    choreoRelease();
+    sec.classList.add('mx-out');
+    if (clear) sec.classList.add('mx-clear');
+    held = { sec: sec, anims: [], timer: setTimeout(choreoRelease, dur + 80) };
+    return held;
+  }
+  function keep(a) { if (a && held) held.anims.push(a); return a; }
+  // Finish every finite choreography animation on one slide: its settled frame.
+  function landChoreo(sec) {
+    if (!sec || !sec.getAnimations) return;
+    sec.getAnimations({ subtree: true }).forEach(function (a) {
+      if (a.id && a.id.indexOf('mx-') === 0 && a.effect &&
+          a.effect.getComputedTiming().endTime !== Infinity) a.finish();
+    });
+  }
+  // A key, click or tap during a change lands it at once. The engine's own
+  // click rule then does whatever the key asks.
+  ['keydown', 'pointerdown'].forEach(function (t) {
+    window.addEventListener(t, function () {
+      if (!choreoOn()) return;
+      choreoRelease();
+      landChoreo(document.querySelector('deck-stage > section[data-deck-active]'));
+    }, true);
+  });
+
+  /* The parts of a slide, in the order they move. The footer belongs to the deck. */
+  function parts(sec) {
+    return Array.prototype.filter.call(sec.children, function (el) {
+      return !el.matches('.slide-foot, script, style, template');
+    });
+  }
+  function brandOf(sec) { return sec.querySelector('.mx-brand'); }
+  // Things that travel: the brand, and the footer when it sits somewhere else.
+  function pairs(out, inc) {
+    var list = [];
+    var bo = brandOf(out), bi = brandOf(inc);
+    if (bo && bi) list.push([bo, bi]);
+    var fo = out.querySelector(':scope > .slide-foot'), fi = inc.querySelector(':scope > .slide-foot');
+    if (fo && fi) list.push([fo, fi]);
+    return list;
+  }
+  function moved(a, b) {
+    var r = a.getBoundingClientRect(), s = b.getBoundingClientRect();
+    return Math.abs(r.left - s.left) > 0.5 || Math.abs(r.top - s.top) > 0.5 || Math.abs(r.width - s.width) > 0.5;
+  }
+
+  /* ── Exits ── */
+  function gone(el) {
+    keep(mxA(el, 'mx-exit', [{ opacity: 0 }, { opacity: 0 }], { duration: 99999, fill: 'forwards' }));
+  }
+  function footerOut(out, inc) {
+    var fo = out.querySelector(':scope > .slide-foot'), fi = inc.querySelector(':scope > .slide-foot');
+    if (!fo) return;
+    if (!fi) { keep(mxA(fo, 'mx-exit', [{ opacity: 1 }, { opacity: 0 }], { duration: 260, fill: 'forwards' })); return; }
+    var so = fo.querySelector('.mx-source'), si = fi.querySelector('.mx-source');
+    if (so) keep(mxA(so, 'mx-exit', (si && si.textContent === so.textContent) ? [{ opacity: 0 }, { opacity: 0 }] : [{ opacity: 1 }, { opacity: 0 }],
+                     { duration: 220, fill: 'forwards' }));
+    fo.querySelectorAll('[data-slide-number]').forEach(function (n) {
+      keep(mxA(n, 'mx-exit', [{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' }));
+    });
+  }
+  function textOut(el, i) {
+    keep(mxA(el, 'mx-exit', [{ opacity: 1, translate: '0 0', filter: 'blur(0px)' },
+                             { opacity: 0, translate: '0 -14px', filter: 'blur(3px)' }],
+             { duration: 300, delay: i * 35, easing: EASE_IN, fill: 'both' }));
+  }
+  function artOut(el, dur) {
+    keep(mxA(el, 'mx-exit', [{ opacity: 1, filter: 'blur(0px)' }, { opacity: 0, filter: 'blur(5px)' }],
+             { duration: dur, easing: 'cubic-bezier(.4,0,.7,.6)', fill: 'both' }));
+  }
+  function meltOut(out, inc, dur) {
+    hold(out, true, dur + 120);
+    footerOut(out, inc);
+    var t = 0, travellers = pairs(out, inc).filter(function (p) { return moved(p[0], p[1]); })
+      .map(function (p) { return p[0]; });
+    // The outgoing half of a morph pair hides at once: the traveller is the new one.
+    var keyed = {};
+    inc.querySelectorAll('[data-morph]').forEach(function (el) { keyed[el.getAttribute('data-morph')] = 1; });
+    var claimed = claimedBy(inc).length;
+    parts(out).forEach(function (el) {
+      if (travellers.indexOf(el) > -1 || el.matches('.mx-brand')) { gone(el); return; }
+      if (el.matches(ART)) { artOut(el, dur); return; }
+      textOut(el, t++);
+    });
+    travellers.forEach(gone);
+    if (claimed) out.querySelectorAll('[data-morph]').forEach(function (el) {
+      if (keyed[el.getAttribute('data-morph')]) gone(el);
+    });
+  }
+  function fadeOut(out, dur) {
+    hold(out, false, dur);
+    keep(mxA(out, 'mx-fade', [{ opacity: 1 }, { opacity: 0 }], { duration: dur, easing: 'linear', fill: 'both' }));
+  }
+
+  /* ── Entrances by family ── */
+  function ink(el, delay, dur) {
+    var centre = getComputedStyle(el).textAlign === 'center';
+    mxA(el, 'mx-ink', [{ clipPath: centre ? 'inset(-40px 50% -40px 50%)' : 'inset(-40px 100% -40px -40px)', opacity: .2, filter: 'blur(6px)', translate: '0 6px' },
+                       { offset: .55, opacity: 1, filter: 'blur(1.2px)' },
+                       { clipPath: 'inset(-40px -40px -40px -40px)', opacity: 1, filter: 'blur(0px)', translate: '0 0' }],
+        { duration: dur || 820, delay: delay, easing: 'cubic-bezier(.3,.55,.25,1)' });
+  }
+  function rise(el, delay, dur, id) {
+    mxA(el, id || 'mx-rise', [{ opacity: 0, translate: '0 18px', filter: 'blur(3px)' }, { opacity: 1, translate: '0 0', filter: 'blur(0px)' }],
+        { duration: dur || 560, delay: delay, easing: EASE_OUT });
+  }
+  function stamp(el, delay) {
+    mxA(el, 'mx-stamp', [{ opacity: 0, scale: '1.7', rotate: '-5deg' }, { offset: .55, opacity: 1, scale: '.96', rotate: '0deg' },
+                         { offset: .78, scale: '1.02' }, { opacity: 1, scale: '1', rotate: '0deg' }],
+        { duration: 460, delay: delay, easing: 'cubic-bezier(.4,0,.6,1)' });
+  }
+  // The number runs up from zero while it fades in. A driver animation keeps
+  // time, so finishing it (a click, the next change) lands the real text.
+  var NUM = /\d[\d,]*(\.\d+)?/;
+  function count(el, delay, dur) {
+    rise(el, delay, 420, 'mx-count');
+    var w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), node = null;
+    for (var n = w.nextNode(); n; n = w.nextNode()) if (NUM.test(n.nodeValue)) { node = n; break; }
+    if (!node) return;
+    var orig = node.nodeValue, m = NUM.exec(orig), txt = m[0];
+    var dec = m[1] ? m[1].length - 1 : 0, comma = txt.indexOf(',') > -1;
+    var target = parseFloat(txt.replace(/,/g, ''));
+    var drv = mxA(el, 'mx-clock', [{ outlineOffset: '0px' }, { outlineOffset: '0px' }], { duration: dur, delay: delay, fill: 'none' });
+    function fmt(v) {
+      var s = v.toFixed(dec);
+      if (comma) s = s.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+      return orig.slice(0, m.index) + s + orig.slice(m.index + txt.length);
+    }
+    // ponytail: one frame loop per counted number, ended by its driver. It
+    // never outlives the driver, which every change finishes or cancels.
+    function tick() {
+      if (!drv || drv.playState === 'finished' || drv.playState === 'idle' || !el.isConnected) { node.nodeValue = orig; return; }
+      var p = Math.max(0, Math.min(1, ((drv.currentTime || 0) - delay) / dur));
+      node.nodeValue = fmt(target * (1 - Math.pow(1 - p, 3)));
+      requestAnimationFrame(tick);
+    }
+    node.nodeValue = fmt(0);
+    requestAnimationFrame(tick);
+  }
+  var FAMILY = ['mx-ink', 'mx-count', 'mx-stamp', 'mx-develop'];
+  function familyOf(el) {
+    for (var i = 0; i < FAMILY.length; i++) if (el.classList.contains(FAMILY[i])) return FAMILY[i].slice(3);
+    if (el.matches('h1, h2')) return 'ink';
+    if (el.matches(ART)) return 'develop';
+    return null;
+  }
+  // A plain wrapper (a div with element children and no text of its own) is
+  // walked into, so its headline and caption move by their own families.
+  function wrapper(el) {
+    if (el.tagName !== 'DIV' || !el.children.length || el.matches('.deck-layers')) return false;
+    return !Array.prototype.some.call(el.childNodes, function (n) { return n.nodeType === 3 && n.nodeValue.trim(); });
+  }
+  function words(sec, claimed) {
+    var list = [];
+    function walk(el) {
+      if (el.matches('[data-build], .mx-brand, .slide-foot')) return;
+      var f = familyOf(el);
+      if (f === 'develop') return;
+      if (!f && (wrapper(el) || owned(el, claimed) && el.children.length)) { Array.prototype.forEach.call(el.children, walk); return; }
+      if (owned(el, claimed)) return;
+      list.push([el, f || 'rise']);
+    }
+    parts(sec).forEach(walk);
+    return list;
+  }
+  function wordsIn(sec, T0, claimed) {
+    var t = { ink: T0 + 120, count: T0 + 520, rise: T0 + 640, stamp: T0 + 900 };
+    words(sec, claimed).forEach(function (p) {
+      var el = p[0], f = p[1], d = t[f];
+      if (f === 'ink') { ink(el, d); t.ink += 160; t.rise = Math.max(t.rise, d + 520); }
+      else if (f === 'count') { count(el, d, 1000); t.count += 260; t.rise = Math.max(t.rise, d + 200); }
+      else if (f === 'stamp') { stamp(el, d); t.stamp += 380; t.rise = Math.max(t.rise, d + 260); }
+      else { rise(el, d); t.rise += 130; }
+    });
+  }
+  // The art develops out of the paper. A build inside it keeps its own entrance.
+  function artIn(sec, T0, claimed) {
+    var art = [];
+    parts(sec).forEach(function walk(el) {
+      if (el.matches('[data-build], .mx-brand')) return;
+      if (familyOf(el) === 'develop') { art.push(el); return; }
+      if (wrapper(el)) Array.prototype.forEach.call(el.children, walk);
+    });
+    art.forEach(function (el) {
+      if (owned(el, claimed) && !el.querySelector('[data-build]')) return;
+      var targets = el.querySelector('[data-build]')
+        ? Array.prototype.filter.call(el.children, function (c) { return !c.matches('[data-build]') && !owned(c, claimed); })
+        : [el];
+      targets.forEach(function (x) {
+        mxA(x, 'mx-develop', [{ opacity: 0, filter: 'blur(9px)', scale: '1.035' }, { offset: .6, opacity: 1 },
+                              { opacity: 1, filter: 'blur(0px)', scale: '1' }],
+            { duration: 1000, delay: T0, easing: EASE_OUT });
+      });
+    });
+  }
+  function footerIn(sec, out, T0) {
+    var fi = sec.querySelector(':scope > .slide-foot');
+    if (!fi) return;
+    var fo = out.querySelector(':scope > .slide-foot');
+    var bi = fi.querySelector('.mx-brand');
+    if (bi && !brandOf(out)) mxA(bi, 'mx-foot', [{ opacity: 0 }, { opacity: 1 }], { duration: 500, delay: T0 });
+    var si = fi.querySelector('.mx-source'), so = fo && fo.querySelector('.mx-source');
+    if (si && !(so && so.textContent === si.textContent)) mxA(si, 'mx-foot', [{ opacity: 0 }, { opacity: 1 }], { duration: 420, delay: T0 + 200 });
+    fi.querySelectorAll('[data-slide-number]').forEach(function (n) {
+      mxA(n, 'mx-foot', [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 120 });
+    });
+  }
+  function flip(out, inc, claimed) {
+    var s = inc.offsetWidth ? inc.getBoundingClientRect().width / inc.offsetWidth : 1;
+    pairs(out, inc).forEach(function (p) {
+      var o = p[0], el = p[1];
+      if (owned(el, claimed) || !moved(o, el)) return;
+      var a = o.getBoundingClientRect(), b = el.getBoundingClientRect();
+      if (!b.width) return;
+      mxA(el, 'mx-flip', [{ transform: 'translate(' + (a.left - b.left) / s + 'px,' + (a.top - b.top) / s + 'px) scale(' + a.width / b.width + ')', transformOrigin: '0 0' },
+                          { transform: 'none', transformOrigin: '0 0' }],
+          { duration: 760, easing: INOUT });
+    });
+  }
+  // Going back: a build the engine just marked built runs its CSS transition
+  // after the slide is on screen. Land them all, so the slide arrives settled.
+  function landBuilds(sec) {
+    sec.querySelectorAll('[data-build]').forEach(function (el) {
+      el.getAnimations({ subtree: true }).forEach(function (a) {
+        if (typeof CSSTransition !== 'undefined' && a instanceof CSSTransition) a.finish();
+      });
+    });
+  }
+
+  function choreo(out, inc) {
+    // The slide that leaves lets go of whatever it was still playing.
+    landChoreo(out);
+    if (!choreoOn() || !out || !inc || out === inc || !inc.animate) return;
+    if (document.documentElement.hasAttribute('data-builds-all')) return;
+    // An authored exit flash (data-exit) owns this change's exit.
+    if (out.querySelector('[data-exit]')) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { fadeOut(out, 200); return; }
+    var all = slides();
+    if (all.indexOf(inc) < all.indexOf(out)) { landBuilds(inc); fadeOut(out, 280); return; }
+    var claimed = claimedBy(inc);
+    meltOut(out, inc, MELT);
+    artIn(inc, CT0, claimed);
+    flip(out, inc, claimed);
+    footerIn(inc, out, CT0);
+    wordsIn(inc, CT0, claimed);
+  }
+
+  var choreoCss = document.createElement('style');
+  choreoCss.id = 'deck-stage-choreo';
+  /* The held slide: shown and on top, but its opacity is a normal rule so a
+     crossfade can animate it. */
+  choreoCss.textContent =
+    'deck-stage > section.mx-out{opacity:1;visibility:visible!important;z-index:4!important;pointer-events:none!important}\n' +
+    'deck-stage > section.mx-out.mx-clear{background:transparent!important}';
+  document.head.appendChild(choreoCss);
+
   var last = null;
   function onChange() {
     var live = document.querySelector('deck-stage > section[data-deck-active]');
@@ -2278,10 +2591,15 @@
     // Before the morph measures anything: a slide holding a stranded exit is
     // the wrong geometry to morph FROM and the wrong thing to show.
     if (live) healSlide(live);
+    // A slide still held from the last choreography lets go before anything
+    // is measured.
+    choreoRelease();
     // Measured before anything is hidden or animated, because a morph needs the
     // outgoing element's real geometry.
     morph(leaving, live);
     if (leaving && live && !morphs(leaving, live)) push(leaving, live);
+    // After morph, so it can leave alone whatever morph claimed.
+    if (leaving && live) choreo(leaving, live);
     if (leaving && leaving.querySelector('[data-exit]')) {
       // Hold it on top for the length of the flash, then let it go. Runs in both
       // directions: going back through a build should undo it, not cut to it.
