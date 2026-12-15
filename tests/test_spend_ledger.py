@@ -70,4 +70,36 @@ try:
 except sl.LedgerError:
     pass
 
+# P1: a gen-image task outside any reservation (bin/deck layers) counts: billed cost, else worst case
+led2 = tmp / "layers" / "tasks.jsonl"
+led2.parent.mkdir()
+led2.write_text(json.dumps({"event": "submit", "task_id": "L1"}) + "\n"
+                + json.dumps({"event": "done", "task_id": "L1", "cost": 0.05}) + "\n"
+                + json.dumps({"event": "submit", "task_id": "L2"}) + "\n")
+check(abs(sl.read_spend(led2) - 0.20) < 1e-9, f"unreserved tasks count: {sl.read_spend(led2)}")
+try:
+    sl.reserve(led2, 0.30, 1, 0.15)
+    check(False, "reserve passed the cap with unreserved spend in the log")
+except sl.CapExceeded:
+    pass
+# a task inside its own reservation is not counted twice
+led3 = tmp / "cov" / "tasks.jsonl"
+r3 = sl.reserve(led3, 1.0, 1, 0.15)
+with open(led3, "a") as f:
+    f.write(json.dumps({"event": "submit", "task_id": "C1"}) + "\n"
+            + json.dumps({"event": "done", "task_id": "C1", "cost": 0.04}) + "\n")
+sl.reconcile(led3, r3, 0.04)
+check(abs(sl.read_spend(led3) - 0.04) < 1e-9, f"covered task not double counted: {sl.read_spend(led3)}")
+
+# P2: reconcile of an unknown or already reconciled id raises and writes nothing
+before = led3.read_text()
+for rid in ("nope", r3):
+    try:
+        sl.reconcile(led3, rid, 0.01)
+        check(False, f"reconcile accepted {rid}")
+    except sl.LedgerError:
+        pass
+check(led3.read_text() == before, "failed reconcile left the ledger unchanged")
+sl.read_spend(led3)
+
 sys.exit(1 if failures else 0)
