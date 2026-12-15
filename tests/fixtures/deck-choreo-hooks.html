@@ -13,7 +13,8 @@
 <body>
 <!-- Three slides under transition="choreo". One leaves by an authored data-exit
      flash. Two carries an authored data-entry and the PowerPoint number hook.
-     Three moves the footer, with the brand inside it, to the top. -->
+     Three moves the footer, with the brand inside it, to the top.
+     Four is linked to three by a shared morph key and moves the footer back. -->
 <deck-stage transition="choreo" design-width="1920" design-height="1080">
   <section data-slide-id="one" data-screen-label="One">
     <h2>The first headline.</h2>
@@ -27,7 +28,13 @@
   </section>
   <section data-slide-id="three" data-screen-label="Three">
     <h2>The third headline.</h2>
+    <div class="dot" data-morph="dot" style="position:absolute;left:200px;top:600px;width:40px;height:40px"></div>
     <div class="slide-foot top"><span class="mx-brand" id="brand3">brand</span><span data-pptx-brand="number" id="num3"></span></div>
+  </section>
+  <section data-slide-id="four" data-screen-label="Four" data-morph-link>
+    <h2>The fourth headline.</h2>
+    <div class="dot" data-morph="dot" style="position:absolute;left:1500px;top:200px;width:40px;height:40px"></div>
+    <div class="slide-foot" id="foot4"><span class="mx-brand" id="brand4">brand</span><span data-pptx-brand="number"></span></div>
   </section>
 </deck-stage>
 <script src="deck-stage.js"></script>

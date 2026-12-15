@@ -187,3 +187,25 @@ test('a brand inside a travelling footer starts where the old brand was', async 
   expect(Math.abs(at0.left - from.left)).toBeLessThan(1);
   expect(Math.abs(at0.top - from.top)).toBeLessThan(1);
 });
+
+test('a second key lands authored flashes too: the exit hold drops and the entry flash ends', async ({ page }) => {
+  await openHooks(page);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => live(page)).toBe('two');
+  await page.keyboard.press('Shift');
+  const s = await page.evaluate(() => ({
+    exiting: document.querySelectorAll('section.deck-exiting').length,
+    flashing: document.querySelectorAll('.deck-flash-in-x,.deck-flash-in-y,.deck-flash-out-x,.deck-flash-out-y').length,
+    running: document.getAnimations().filter((a) => a.playState === 'running' &&
+      /^deck-flash-/.test(a.animationName || '')).length,
+  }));
+  expect(s).toEqual({ exiting: 0, flashing: 0, running: 0 });
+});
+
+test('on a linked choreo change the footer and brand travel by FLIP, not a morph fade', async ({ page }) => {
+  await openHooks(page);
+  for (const id of ['two', 'three']) { await to(page, id); await page.waitForTimeout(900); }
+  await to(page, 'four');
+  expect(await ids(page, '#foot4')).toEqual(['mx-flip']);
+  expect(await ids(page, '#brand4')).not.toContain('deck-morph');
+});

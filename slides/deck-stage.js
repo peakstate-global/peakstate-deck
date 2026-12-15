@@ -2077,6 +2077,9 @@
         Array.prototype.forEach.call(el.children, function (c) {
           // The running header and footer belong to the deck, not the slide.
           if (matched.indexOf(c) > -1 || c.matches('.hd, .ft')) return;
+          // Under choreo the footer and brand travel by its FLIP. A fade here
+          // would claim them and leave them to cut. One owner per element.
+          if (choreoOn() && c.matches('.slide-foot, .mx-brand')) return;
           // A click build not yet built is hidden by CSS; a fade would show it,
           // then drop it again when the fade ends.
           if (c.matches('[data-build]:not([data-built])')) return;
@@ -2350,6 +2353,13 @@
       if (!choreoOn()) return;
       choreoRelease();
       landChoreo(document.querySelector('deck-stage > section[data-deck-active]'));
+      // Authored flashes land too: the exit hold drops, entry flashes end.
+      document.querySelectorAll('deck-stage > section.deck-exiting').forEach(function (sec) {
+        sec.classList.remove('deck-exiting');
+        clearExit(sec);
+      });
+      document.querySelectorAll('deck-stage > section .deck-flash-in-x, deck-stage > section .deck-flash-in-y')
+        .forEach(function (el) { el.classList.remove('deck-flash-in-x', 'deck-flash-in-y'); });
     }, true);
   });
 
