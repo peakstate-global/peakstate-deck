@@ -118,6 +118,15 @@ Pick the motion that acts out the idea. These are starting points, not a fixed l
 | Time passing, a living scene | A slow background drift (`data-ambient`) |
 | Time passing in a layered scene | Idle drift: the layers of a `.deck-layers` stack move a few pixels, nearer ones further |
 | A person present and attentive in the scene | Character loops: the figure breathes and sways, and blinks now and then |
+| Hanging on, waiting, a sign of the times | `mx-sway`: the one cut-out sways a third of a degree on its pin (`--mx-pivot`) |
+| Still afloat, not too late, at rest but alive | `mx-bob`: the boat rocks a fifth of a degree and dips 3px |
+| A machine or process turning over | `mx-spin` on a flat cog (face on, never a drawn 3D object), its meshing neighbour on `mx-spin-rev` |
+| Time ticking away, a clock that keeps time | `mx-spin` on the flat clock hand, `--mx-period: 60s` |
+| Time running out, a limited supply | `mx-sand`: grains run through the hourglass neck |
+| Small amounts that add up, slow accumulation | `mx-snow`: flakes drift down over the scene |
+| Something fresh, hot or freshly brewed | `mx-steam`: three wisps rise off the cup and fade |
+| Searching, warning, a guiding light | `mx-sweep`: the beam turns through you, dimming as it faces away |
+| Being carried by a bigger force, reacting to it | `mx-follow`: the hands on the wheel answer the lead's motion `--mx-lag` later |
 | Moving deeper into one idea | A zoom morph into a detail, or a pan across one scene on a linked pair |
 | Travelling through one world | Parallax: far layers drift slower than the slide during the push |
 
