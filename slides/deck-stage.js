@@ -2295,6 +2295,7 @@
   var EASE_OUT = 'cubic-bezier(.2,.8,.2,1)', EASE_IN = 'cubic-bezier(.55,0,.8,.3)';
   var INOUT = 'cubic-bezier(.65,0,.35,1)';
   var MELT = 460, CT0 = 180;
+  var NUMBER = '[data-slide-number],[data-pptx-brand="number"]';   // the hooks renumber() fills
   var ART = '.mx-develop, img, picture, video, .deck-layers';
   function choreoOn() {
     var st = document.querySelector('deck-stage');
@@ -2362,10 +2363,11 @@
   // Things that travel: the brand, and the footer when it sits somewhere else.
   function pairs(out, inc) {
     var list = [];
-    var bo = brandOf(out), bi = brandOf(inc);
-    if (bo && bi) list.push([bo, bi]);
+    // The footer first: flip() moves a brand inside it relative to it.
     var fo = out.querySelector(':scope > .slide-foot'), fi = inc.querySelector(':scope > .slide-foot');
     if (fo && fi) list.push([fo, fi]);
+    var bo = brandOf(out), bi = brandOf(inc);
+    if (bo && bi) list.push([bo, bi]);
     return list;
   }
   function moved(a, b) {
@@ -2384,7 +2386,7 @@
     var so = fo.querySelector('.mx-source'), si = fi.querySelector('.mx-source');
     if (so) keep(mxA(so, 'mx-exit', (si && si.textContent === so.textContent) ? [{ opacity: 0 }, { opacity: 0 }] : [{ opacity: 1 }, { opacity: 0 }],
                      { duration: 220, fill: 'forwards' }));
-    fo.querySelectorAll('[data-slide-number]').forEach(function (n) {
+    fo.querySelectorAll(NUMBER).forEach(function (n) {
       keep(mxA(n, 'mx-exit', [{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' }));
     });
   }
@@ -2530,18 +2532,30 @@
     if (bi && !brandOf(out)) mxA(bi, 'mx-foot', [{ opacity: 0 }, { opacity: 1 }], { duration: 500, delay: T0 });
     var si = fi.querySelector('.mx-source'), so = fo && fo.querySelector('.mx-source');
     if (si && !(so && so.textContent === si.textContent)) mxA(si, 'mx-foot', [{ opacity: 0 }, { opacity: 1 }], { duration: 420, delay: T0 + 200 });
-    fi.querySelectorAll('[data-slide-number]').forEach(function (n) {
+    fi.querySelectorAll(NUMBER).forEach(function (n) {
       mxA(n, 'mx-foot', [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 120 });
     });
   }
   function flip(out, inc, claimed) {
     var s = inc.offsetWidth ? inc.getBoundingClientRect().width / inc.offsetWidth : 1;
-    pairs(out, inc).forEach(function (p) {
-      var o = p[0], el = p[1];
-      if (owned(el, claimed) || !moved(o, el)) return;
-      var a = o.getBoundingClientRect(), b = el.getBoundingClientRect();
+    var moving = [];                                   // [element, old box, new box]
+    // Every box is measured before any of them is animated.
+    pairs(out, inc).filter(function (p) { return !owned(p[1], claimed) && moved(p[0], p[1]); })
+    .map(function (p) { return [p[1], p[0].getBoundingClientRect(), p[1].getBoundingClientRect()]; })
+    .forEach(function (p) {
+      var el = p[0], a = p[1], b = p[2];
       if (!b.width) return;
-      mxA(el, 'mx-flip', [{ transform: 'translate(' + (a.left - b.left) / s + 'px,' + (a.top - b.top) / s + 'px) scale(' + a.width / b.width + ')', transformOrigin: '0 0' },
+      var k = 1, x = a.left - b.left, y = a.top - b.top;
+      // Inside a footer that travels too: the footer's own start transform
+      // already moves it, so undo that rather than compose the two moves.
+      var up = moving.filter(function (m) { return m[0].contains(el); })[0];
+      if (up) {
+        k = up[1].width / up[2].width;
+        x = (a.left - up[1].left) / k - (b.left - up[2].left);
+        y = (a.top - up[1].top) / k - (b.top - up[2].top);
+      }
+      moving.push([el, a, b]);
+      mxA(el, 'mx-flip', [{ transform: 'translate(' + x / s + 'px,' + y / s + 'px) scale(' + a.width / b.width / k + ')', transformOrigin: '0 0' },
                           { transform: 'none', transformOrigin: '0 0' }],
           { duration: 760, easing: INOUT });
     });
@@ -2561,13 +2575,14 @@
     landChoreo(out);
     if (!choreoOn() || !out || !inc || out === inc || !inc.animate) return;
     if (document.documentElement.hasAttribute('data-builds-all')) return;
-    // An authored exit flash (data-exit) owns this change's exit.
-    if (out.querySelector('[data-exit]')) return;
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { fadeOut(out, 200); return; }
     var all = slides();
     if (all.indexOf(inc) < all.indexOf(out)) { landBuilds(inc); fadeOut(out, 280); return; }
-    var claimed = claimedBy(inc);
-    meltOut(out, inc, MELT);
+    // A data-entry element plays its authored flash, so it is claimed too.
+    var claimed = claimedBy(inc).concat(Array.prototype.slice.call(inc.querySelectorAll('[data-entry]')));
+    // An authored exit flash (data-exit) owns this change's exit: its own hold
+    // (deck-exiting) replaces the melt, and the entrance half still runs.
+    if (!out.querySelector('[data-exit]')) meltOut(out, inc, MELT);
     artIn(inc, CT0, claimed);
     flip(out, inc, claimed);
     footerIn(inc, out, CT0);

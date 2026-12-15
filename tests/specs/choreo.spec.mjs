@@ -144,3 +144,46 @@ test('?motion on a choreo deck settles by 7 s', async ({ page }) => {
   const report = await page.locator('pre#motion-report').textContent({ timeout: 15000 });
   expect(report).toContain('all presented slides settle by 7s');
 });
+
+const HOOKS = '/deck-choreo-hooks.html';
+async function openHooks(page) {
+  await page.goto(HOOKS);
+  await page.waitForFunction(() => customElements.get('deck-stage'));
+  await page.waitForTimeout(300);
+}
+const ids = (page, sel) => page.evaluate((s) => document.querySelector(s).getAnimations().map((a) => a.id), sel);
+
+test('an authored data-exit replaces the melt only: the new slide still builds in', async ({ page }) => {
+  await openHooks(page);
+  await to(page, 'two');
+  expect(await ids(page, '#ink2')).toContain('mx-ink');
+});
+
+test('a data-entry element gets its authored flash and no family entrance', async ({ page }) => {
+  await openHooks(page);
+  await to(page, 'two');
+  expect((await ids(page, '#flash')).filter((id) => id.startsWith('mx-'))).toEqual([]);
+});
+
+test('both slide-number hooks fade out and in', async ({ page }) => {
+  await openHooks(page);
+  await to(page, 'two');
+  await page.waitForTimeout(900);
+  await to(page, 'three');
+  expect(await ids(page, '#num2')).toContain('mx-exit');
+  expect(await ids(page, '#num3')).toContain('mx-foot');
+});
+
+test('a brand inside a travelling footer starts where the old brand was', async ({ page }) => {
+  await openHooks(page);
+  await to(page, 'two');
+  await page.waitForTimeout(900);
+  const from = await page.evaluate(() => document.getElementById('brand2').getBoundingClientRect().toJSON());
+  await to(page, 'three');
+  const at0 = await page.evaluate(() => {
+    document.getAnimations().forEach((a) => { if (a.id === 'mx-flip') { a.pause(); a.currentTime = 0; } });
+    return document.getElementById('brand3').getBoundingClientRect().toJSON();
+  });
+  expect(Math.abs(at0.left - from.left)).toBeLessThan(1);
+  expect(Math.abs(at0.top - from.top)).toBeLessThan(1);
+});

@@ -326,6 +326,8 @@ change. Push stays off. Going forward is an exit, then an entrance:
   brand and the footer travel to their new place (FLIP, 0.76s) when they moved,
   for example from a title slide's large brand to a footer brand. A source line
   that changes crossfades. A source line that stays the same does not move.
+  The slide number (`[data-slide-number]` or `[data-pptx-brand="number"]`)
+  fades out and in. A brand inside a footer that travels moves with it.
 - **Parts.** A plain `div` wrapper (element children, no text of its own) is
   walked into, so its headline and caption move by their own families. A click
   build (`data-build`) is never animated on arrival; inside an `mx-develop`
@@ -333,7 +335,9 @@ change. Push stays off. Going forward is an exit, then an entrance:
 - **One owner per element.** A morph (`data-morph` across a `data-morph-link`
   pair, or between states) runs first. Choreography leaves every element the
   morph animated alone, and hides the outgoing half of a morph pair at once.
-  A slide with an authored exit flash (`data-exit`) keeps its flash.
+  A slide with an authored exit flash (`data-exit`) keeps its flash in place
+  of the melt, and the next slide still builds in. An element with
+  `data-entry` plays its own flash and gets no family entrance.
 - **Landing.** A key, click or tap during a change lands it at once: the held
   slide goes, and every entrance jumps to its end. The next change releases
   everything the last one started; every animation id starts `mx-`.
