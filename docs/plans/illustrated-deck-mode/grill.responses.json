@@ -1,0 +1,47 @@
+{
+  "brief": "illustrated-deck-mode-grill-2026-12",
+  "title": "Illustrated deck mode: five decisions before the tickets",
+  "exported": "2026-12-15T20:25:48.569Z",
+  "build": "8f251472b1ec",
+  "answers": [
+    {
+      "id": "Q1",
+      "question": "Q1 Where should deep-etch run: on your MacBook, or as a MARIPOSA service through Spark?",
+      "resolved": true,
+      "ticked": false,
+      "answer": "a) Nano Banana 3 (nb3) will return layers for you correct? So perhaps we start with that, then deep etch clean-up anything that nb3 misses around the edge of the object, just in case it sends back a messy slice. Or if it's easy for us to cut out we can do it ourselves, but when nb3 sends layers you get the background layers clean and complete."
+    },
+    {
+      "id": "Q2",
+      "question": "Q2 Should the run start with a model spike on the two hardest slides?",
+      "resolved": true,
+      "ticked": false,
+      "answer": "aa"
+    },
+    {
+      "id": "Q3",
+      "question": "Q3 How much of the masterclass motion kit moves into the deck runtime?",
+      "resolved": true,
+      "ticked": false,
+      "answer": "a"
+    },
+    {
+      "id": "Q4",
+      "question": "Q4 How does a deck switch into illustrated mode, and what is its default spend cap?",
+      "resolved": true,
+      "ticked": false,
+      "answer": "a"
+    },
+    {
+      "id": "Q5",
+      "question": "Q5 Where does the selection-brief template live?",
+      "resolved": true,
+      "ticked": false,
+      "answer": "a"
+    }
+  ],
+  "comments": [],
+  "notes": [],
+  "edits": [],
+  "drafts": []
+}
