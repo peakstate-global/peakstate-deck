@@ -79,6 +79,24 @@ test('every mx- loop runs on the slide on screen only, and never on a plate', as
   expect((await loops(page)).filter((l) => l.plate)).toEqual([]);
 });
 
+test('a sweeping beam with a build stays hidden before its click, fades in on it and out on the back step', async ({ page }) => {
+  await ready(page);
+  await goToSlide(page, 4);
+  const hidden = { opacity: '0', visibility: 'hidden', hit: false };
+  expect(await state(page, 'beam')).toEqual(hidden);
+  // The build owns opacity; the sweep dims through filter, so it can never override the fade.
+  const fades = () => page.evaluate(() => document.getElementById('beam').getAnimations()
+    .some((a) => a instanceof CSSTransition && a.transitionProperty === 'opacity'));
+  await page.keyboard.press('ArrowRight');
+  expect(await fades()).toBe(true);
+  await finishBuilds(page);
+  expect(await state(page, 'beam')).toEqual({ opacity: '1', visibility: 'visible', hit: true });
+  await page.keyboard.press('ArrowLeft');
+  expect(await fades()).toBe(true);
+  await finishBuilds(page);
+  expect(await state(page, 'beam')).toEqual(hidden);
+});
+
 test('?motion counts every library loop as ambient, with no LOOP lines', async ({ page }) => {
   await page.goto(`${DECK}?motion`);
   const report = await page.locator('pre#motion-report').textContent({ timeout: 20000 });

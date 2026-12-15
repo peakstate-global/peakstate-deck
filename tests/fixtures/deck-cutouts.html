@@ -16,7 +16,8 @@
 <!-- Slide one: a plate, four cut-outs that step in on four clicks (one per
      entrance), and every idle loop in the library inside [data-ambient].
      Slide two repeats two loops, so a test can see they run only on the slide
-     on screen. Slide three is a plate wrongly given loops, which must not move. -->
+     on screen. Slide three is a plate wrongly given loops, which must not move.
+     Slide four is a sweeping beam that also steps in. -->
 <deck-stage design-width="1920" design-height="1080">
   <section data-slide-id="scene" data-screen-label="Scene">
     <div class="mx-develop mx-scene" data-ambient>
@@ -48,6 +49,12 @@
     <div class="mx-scene" data-ambient>
       <div id="badplate" class="mx-plate mx-sway"></div>
       <div id="badwrap" class="mx-bob" style="position:absolute;inset:0"><div class="mx-plate"></div></div>
+    </div>
+  </section>
+  <section data-slide-id="beam" data-screen-label="Beam">
+    <div class="mx-scene" data-ambient>
+      <div class="mx-plate"></div>
+      <div id="beam" class="mx-cut box mx-arrive mx-sweep" data-build style="left:500px;top:500px;width:300px;height:40px"></div>
     </div>
   </section>
 </deck-stage>
