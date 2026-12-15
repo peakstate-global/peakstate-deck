@@ -61,6 +61,15 @@ test('every mx- loop runs on the slide on screen only, and never on a plate', as
   // The follower lags its lead by --mx-lag: it is still inside its delay.
   const lag = await page.evaluate(() => document.getElementById('follow').getAnimations()[0].effect.getComputedTiming().delay);
   expect(lag).toBe(700);
+  // With the documented defaults the follower takes its lead's period, so it stays --mx-lag behind.
+  const periods = await page.evaluate(() => ['lead', 'follow'].map((id) =>
+    document.getElementById(id).getAnimations()[0].effect.getComputedTiming().duration));
+  expect(periods).toEqual([6000, 6000]);
+  // An entrance never takes the loop's pivot: mx-arrive mx-bob turns about bob's 50% 80%, and --mx-pivot moves it.
+  const origin = () => page.evaluate(() => getComputedStyle(document.getElementById('arrive')).transformOrigin);
+  expect(await origin()).toBe('150px 160px');
+  await page.evaluate(() => document.getElementById('arrive').style.setProperty('--mx-pivot', '0 0'));
+  expect(await origin()).toBe('0px 0px');
 
   await goToSlide(page, 2);
   const two = await loops(page);

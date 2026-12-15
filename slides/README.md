@@ -383,7 +383,8 @@ that moves. A loop never moves a plate: one on an `.mx-plate`, or on anything
 that holds one, is switched off, because a moving plate reads as blur.
 Entrances own `transform`, `clip-path` and `opacity`; loops own the
 individual `rotate`, `translate` and `scale` properties, so one cut-out can
-take both.
+take both. On a cut-out with both, the loop's pivot wins, and the entrance
+turns about it too.
 
 | Class | Loop | Knobs |
 |---|---|---|
@@ -402,7 +403,8 @@ take both.
   Meshing cogs alternate `mx-spin` and `mx-spin-rev`, each period set from its
   tooth count.
 - **Follow** goes inside its lead (a cut-out with `mx-sway` or `mx-bob`) and
-  keeps the lead's `--mx-period`, so it answers the same swing a beat later.
+  takes the lead's period (its default, or the `--mx-period` set on it), so it
+  answers the same swing a beat later.
 - **Settled frame.** Print, `?export`, `?audit` and reduced motion stop every
   loop with each cut-out at rest where the plate drew it, every build shown
   (print, `?export`, `?audit`), and snow and steam hidden.

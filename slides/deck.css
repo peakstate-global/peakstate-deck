@@ -454,13 +454,16 @@ html[data-builds-all] .deck-figure { rotate: none !important; scale: none !impor
 .mx-scene { position: absolute; inset: 0; overflow: hidden; }
 .mx-plate { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .mx-cut { position: absolute; display: block; }
-.mx-wipe[data-build] { clip-path: inset(0 0 0 0); transform-origin: 50% 100%;
+.mx-wipe[data-build] { clip-path: inset(0 0 0 0);
   transition: clip-path .9s cubic-bezier(.3, .7, .2, 1), opacity .35s ease, visibility .35s,
               transform .7s cubic-bezier(.2, .9, .3, 1.25); }
-.mx-raise[data-build] { transform-origin: 50% 100%;
+.mx-raise[data-build] {
   transition: opacity .3s ease, visibility .3s, transform .55s cubic-bezier(.2, .9, .3, 1.15); }
-.mx-arrive[data-build] { transform-origin: 50% 100%;
+.mx-arrive[data-build] {
   transition: opacity .45s ease, visibility .45s, transform .6s cubic-bezier(.2, .9, .3, 1.2); }
+/* One attribute of specificity, before the loop pivots: a loop on the same
+   cut-out keeps its pivot, and the entrance turns about it too. */
+:where(.mx-wipe, .mx-raise, .mx-arrive)[data-build] { transform-origin: 50% 100%; }
 .mx-fill[data-build] { clip-path: inset(0 0 0 0);
   transition: clip-path .85s cubic-bezier(.25, .8, .25, 1), opacity .2s ease, visibility .2s; }
 html:not([data-builds-all]) [data-build]:is(.mx-wipe, .mx-raise, .mx-arrive, .mx-fill):not([data-built]) { opacity: 0; visibility: hidden; }
@@ -495,7 +498,8 @@ html:not([data-builds-all]) .mx-fill[data-build]:not([data-built]) { transform: 
      fastest edge on, dimming as it faces away. A lighthouse, a search.
    - mx-follow: rotate -1deg to 1deg every 7s, --mx-lag (0.7s) behind its
      lead. Secondary motion: hands on a wheel the ship rolls, a tail. Put it
-     inside the lead and keep the same --mx-period. */
+     inside an mx-sway or mx-bob lead: it takes the lead's period, default
+     or set. */
 @keyframes mx-sway { 0%, 100% { rotate: -.35deg; } 50% { rotate: .35deg; } }
 @keyframes mx-bob { 0%, 100% { rotate: -.18deg; translate: 0 0; } 50% { rotate: .18deg; translate: 0 3px; } }
 @keyframes mx-spin { to { rotate: 360deg; } }
@@ -508,8 +512,10 @@ html:not([data-builds-all]) .mx-fill[data-build]:not([data-built]) { transform: 
 @keyframes mx-sweep { 0%, 100% { scale: 1 1; } 50% { scale: -1 1; } }
 @keyframes mx-sweep-light { 0%, 50%, 100% { opacity: .9; } 25% { opacity: .65; } 56%, 75% { opacity: .18; } }
 @keyframes mx-follow { 0%, 100% { rotate: -1deg; } 50% { rotate: 1deg; } }
-.mx-sway { transform-origin: var(--mx-pivot, 50% 0); }
-.mx-bob { transform-origin: var(--mx-pivot, 50% 80%); }
+/* Each lead publishes its period as --mx-lead-period, so an mx-follow inside
+   it keeps the same time round even on the defaults. */
+.mx-sway { transform-origin: var(--mx-pivot, 50% 0); --mx-lead-period: var(--mx-period, 6s); }
+.mx-bob { transform-origin: var(--mx-pivot, 50% 80%); --mx-lead-period: var(--mx-period, 7.5s); }
 .mx-spin, .mx-spin-rev { transform-origin: var(--mx-pivot, 50% 50%); }
 .mx-sweep { transform-origin: var(--mx-pivot, 0 50%); }
 .mx-follow { transform-origin: var(--mx-pivot, 50% 50%); }
@@ -538,7 +544,7 @@ html:not([data-builds-all]) .mx-fill[data-build]:not([data-built]) { transform: 
   &.mx-steam i:nth-child(3) { animation-delay: 2.8s; }
   &.mx-sweep { animation: mx-sweep var(--mx-period, 9s) cubic-bezier(.3642, 0, .6358, 1) infinite,
                           mx-sweep-light var(--mx-period, 9s) ease-in-out infinite; }
-  &.mx-follow { animation: mx-follow var(--mx-period, 7s) ease-in-out var(--mx-lag, .7s) infinite backwards; }
+  &.mx-follow { animation: mx-follow var(--mx-period, var(--mx-lead-period, 7s)) ease-in-out var(--mx-lag, .7s) infinite backwards; }
 }
 /* Never a whole plate. */
 :is(.mx-plate, :has(.mx-plate)):is(.mx-sway, .mx-bob, .mx-spin, .mx-spin-rev, .mx-sand, .mx-sweep, .mx-follow) { animation: none !important; }
