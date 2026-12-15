@@ -301,6 +301,54 @@ inline `transform-origin` on `.deck-figure` moves the pivot to the character's
 feet. Like the drift, they run on the slide on screen only and stop for print,
 `?export`, `?audit` and reduced motion, where the overlay is hidden.
 
+## Choreography transitions
+
+Set `transition="choreo"` on `<deck-stage>` for the illustrated-deck slide
+change. Push stays off. Going forward is an exit, then an entrance:
+
+- **The old slide leaves first.** It is held on top (`section.mx-out`) with a
+  clear background for about 0.45s. Its art blurs and fades, and its words lift
+  14px and fade, one after another. Its footer stays where it is: only the
+  source line and the slide number fade.
+- **The new slide builds in families.** Mark a part with a family class, or let
+  it take the default.
+
+| Class | Family | Default for |
+|---|---|---|
+| `mx-develop` | Art develops out of the paper: blur and a 3.5% scale settle over 1s, first | `img`, `picture`, `video`, `.deck-layers` |
+| `mx-ink` | A headline soaks in left to right (from the middle when centred), 0.12s after the art | `h1`, `h2` |
+| `mx-count` | A number runs up from zero to its own text while it rises | none |
+| `mx-stamp` | A number thumps down, overshoots a hair and settles, last | none |
+| (none) | Anything else rises 18px and fades in, after the headline | every other part |
+
+- **Footer contract.** The footer is `.slide-foot`, a direct child of the
+  section. Mark the brand mark `mx-brand` and the source line `mx-source`. The
+  brand and the footer travel to their new place (FLIP, 0.76s) when they moved,
+  for example from a title slide's large brand to a footer brand. A source line
+  that changes crossfades. A source line that stays the same does not move.
+  The slide number (`[data-slide-number]` or `[data-pptx-brand="number"]`)
+  fades out and in. A brand inside a footer that travels moves with it.
+- **Parts.** A plain `div` wrapper (element children, no text of its own) is
+  walked into, so its headline and caption move by their own families. A click
+  build (`data-build`) is never animated on arrival; inside an `mx-develop`
+  element, only the parts that are not builds develop.
+- **One owner per element.** A morph (`data-morph` across a `data-morph-link`
+  pair, or between states) runs first. Choreography leaves every element the
+  morph animated alone, and hides the outgoing half of a morph pair at once.
+  A slide with an authored exit flash (`data-exit`) keeps its flash in place
+  of the melt, and the next slide still builds in. An element with
+  `data-entry` plays its own flash and gets no family entrance.
+- **Landing.** A key, click or tap during a change lands it at once: the held
+  slide goes, and every entrance jumps to its end. The next change releases
+  everything the last one started; every animation id starts `mx-`.
+- **Back** fades the old slide out over 0.28s onto the settled slide, every
+  build shown and none replayed. **Reduced motion** gets a 0.2s crossfade and
+  the settled frame. Print, `?export` and `?audit` get no motion.
+
+Entrances fill backwards only, so the settled frame is the slide's own CSS,
+which is what print and export show. `?motion` measures the entrances: the
+longest family settles about 2s after arrival.
+
 ## Slides a delivery does not use
 
 Mark them in the generator rather than deleting them:
