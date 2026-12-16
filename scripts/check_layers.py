@@ -32,12 +32,12 @@ def _bbox(b: Image.Image):
     return b.getbbox()
 
 
-def island_check(alpha: Image.Image, box=None) -> list[dict]:
-    """alpha: the cut-out's alpha on the FULL canvas (mode L). Returns failure records (empty is a pass)."""
-    W, H = alpha.size
-    b = alpha.point(lambda v: 255 if v >= ALPHA_THR else 0)
+def find_clusters(b: Image.Image) -> list:
+    """Opaque parts of a binary mask (mode L, 0 or 255), 8-connected after parts closer than ISLAND_GAP
+    merge. Returns [(opaque px, bbox, flat canvas indexes)]. Empty when nothing is opaque."""
+    W, H = b.size
     if _bbox(b) is None:
-        return [{"check": "island", "reason": "empty cut: no opaque pixel", "box": None}]
+        return []
     # ponytail: dilate with a square window (8-neighbour growth), then flood fill in pure Python on the
     # dilated bytes. Fine for a few hundred thousand px per cut-out; use numpy/scipy if one takes over 5 s.
     gap = ISLAND_GAP // 2
@@ -47,12 +47,13 @@ def island_check(alpha: Image.Image, box=None) -> list[dict]:
     w, h = x1 - x0, y1 - y0
     dm = bytearray(d.crop((x0, y0, x1, y1)).tobytes())
     bm = b.crop((x0, y0, x1, y1)).tobytes()
-    clusters = []   # (opaque px, bbox)
+    clusters = []   # (opaque px, bbox, flat canvas indexes of those px)
     for start in range(w * h):
         if not dm[start]:
             continue
         dm[start] = 0
         stack, n = [start], 0
+        pix = array("I")
         minx = miny = 1 << 30
         maxx = maxy = -1
         while stack:
@@ -60,6 +61,7 @@ def island_check(alpha: Image.Image, box=None) -> list[dict]:
             y, x = divmod(p, w)
             if bm[p]:
                 n += 1
+                pix.append((y0 + y) * W + x0 + x)
                 if x < minx: minx = x
                 if x > maxx: maxx = x
                 if y < miny: miny = y
@@ -74,7 +76,17 @@ def island_check(alpha: Image.Image, box=None) -> list[dict]:
                             dm[base + xx] = 0
                             stack.append(base + xx)
         if n:
-            clusters.append((n, (x0 + minx, y0 + miny, x0 + maxx + 1, y0 + maxy + 1)))
+            clusters.append((n, (x0 + minx, y0 + miny, x0 + maxx + 1, y0 + maxy + 1), pix))
+    return clusters
+
+
+def island_check(alpha: Image.Image, box=None) -> list[dict]:
+    """alpha: the cut-out's alpha on the FULL canvas (mode L). Returns failure records (empty is a pass)."""
+    W, H = alpha.size
+    b = alpha.point(lambda v: 255 if v >= ALPHA_THR else 0)
+    if _bbox(b) is None:
+        return [{"check": "island", "reason": "empty cut: no opaque pixel", "box": None}]
+    clusters = [(n, bb) for n, bb, _ in find_clusters(b)]
     big = max(n for n, _ in clusters)
     out = []
     for n, bb in clusters:
