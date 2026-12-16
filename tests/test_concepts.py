@@ -37,6 +37,7 @@ tid = "t%d" % time.monotonic_ns()
 if log and os.environ.get("STUB_SLEEP_AFTER"):   # a submitted task with no billed cost yet, in flight
     with open(log, "a") as f:
         f.write(json.dumps({"event": "submit", "task_id": tid, "cost": None}) + "\\n")
+    print("task %s submitted" % tid, file=sys.stderr, flush=True)
     time.sleep(float(os.environ["STUB_SLEEP_AFTER"]) * (1 + int(a[a.index("--prompt") + 1][-1]) % 3))  # staggered finishes
 if log:
     with open(log, "a") as f:
@@ -202,6 +203,17 @@ check(r.returncode == 1 and n_calls() == before and not (d6 / "art" / "tasks.jso
 set_cap(d6, 0.90)
 r = deck_cmd("concepts", d6, spec("six.json", rows6), extra_env={"STUB_SLEEP_AFTER": "0.5"})
 check(r.returncode == 0 and "drawn 6" in r.stdout and n_calls() == before + 6, f"cap fitting exactly 6 draws 6: {r.stdout}{r.stderr[-300:]}")
+
+# A timeout after gen-image submitted: the task id is parsed from the captured stderr, so the
+# reservation owns the task and the call counts once, at one image's worst case.
+dt = tmp / "deckt"
+deck_cmd("init", dt, "--illustrated", "--theme", "none")
+(dt / "Working").mkdir(exist_ok=True)
+(dt / "Working" / "prompts.json").write_text(json.dumps(PROMPTS))
+r = deck_cmd("concepts", dt, spec("one.json", [{"id": "t0", "prompt": "p0"}]),
+             extra_env={"STUB_SLEEP_AFTER": "30", "DECK_GEN_TIMEOUT": "2"})
+spent = spend_ledger.read_spend(dt / "art" / "tasks.jsonl")
+check("timed out" in (r.stdout + r.stderr) and abs(spent - 0.15) < 1e-9, f"timed-out call counts once at worst case, got {spent}: {r.stdout}{r.stderr[-300:]}")
 
 print("FAILED" if failures else "ok", len(failures))
 sys.exit(1 if failures else 0)

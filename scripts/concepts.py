@@ -173,7 +173,9 @@ def draw_one(job: dict, gen: Path, ledger: Path, rid: str, stage_root: Path) -> 
             cmd += ["--ref", str(job["ref"])]
         try:
             r = subprocess.run(cmd + ["--prompt", job["prompt"]], capture_output=True, text=True, timeout=GEN_TIMEOUT)
-        except subprocess.TimeoutExpired:      # its repr carries the command, which holds the private prompt
+        except subprocess.TimeoutExpired as e:  # its repr carries the command, which holds the private prompt
+            err = e.stderr.decode("utf-8", "replace") if isinstance(e.stderr, bytes) else (e.stderr or "")
+            task = gen_cost(err)[0]            # billing is unknown, so cost stays None: the worst case holds
             return f"gen-image timed out after {GEN_TIMEOUT}s"
         task, cost = gen_cost(r.stderr)
         if r.returncode:
