@@ -131,6 +131,14 @@ def load_spec(art: Path) -> dict:
         w_ = f_.get("with") if isinstance(f_, dict) else None
         if isinstance(w_, dict) and isinstance(w_.get("layer"), str):
             inputs.add(Path(w_["layer"]).stem.lower())
+    outs = {"clean.png", "cutouts.json"} | {c["name"].lower() + ".png" for c in cuts}
+    srcs = [plate] + [r_["prompt"]["layer"] for r_ in raw["cutouts"] if r_["prompt"].get("layer")]
+    srcs += [f_["with"]["layer"] for f_ in raw.get("fill", [])
+             if isinstance(f_, dict) and isinstance(f_.get("with"), dict) and isinstance(f_["with"].get("layer"), str)]
+    for src in srcs:
+        if os.path.normpath(src).lower() in outs:
+            raise EtchError(f"the input file {src} has the name of an output the etch would overwrite "
+                            "(clean.png, cutouts.json or a cut-out). Rename the source.")
     for c in cuts:
         if c["name"].lower() in inputs:
             raise EtchError(f"cut-out {c['name']}: its output file would overwrite an input of the same name "
@@ -263,6 +271,8 @@ def clean_plate(plate, masks, cuts, fills, art, editor) -> Image.Image:
         else:
             grown = m.filter(ImageFilter.MaxFilter(2 * MASK_GROW + 1))
             edited = editor(clean, grown, how["mask_edit"])
+            if edited.size != plate.size and edited.width * plate.height == edited.height * plate.width:
+                edited = edited.resize(plate.size, Image.LANCZOS)   # same 16:9 aspect: a fill source, not a cut
             if edited.size != plate.size:
                 raise EtchError(f"the mask edit for {c['name']} came back {edited.width}x{edited.height}, "
                                 f"not {plate.width}x{plate.height}")
@@ -378,10 +388,15 @@ def etch(deck: Path, slide: str, backend, editor=None) -> dict:
             raise EtchError(f"the model found nothing to cut for {c['name']}. Check its prompt.")
         masks[c["name"]] = m
         crops[c["name"]] = (max(b[0] - PAD, 0), max(b[1] - PAD, 0), min(b[2] + PAD, CANVAS[0]), min(b[3] + PAD, CANVAS[1]))
+    union = Image.new("L", plate.size, 0)
+    for m in masks.values():
+        union = ImageChops.lighter(union, m)
     for c in cuts:   # every free local check first, so a refusal never follows a paid mask edit
         how = spec["fill"][c["name"]]
         if isinstance(how, dict) and "layer" in how:
             layer_fill(art, how, c["name"], masks[c["name"]], plate.size)
+        elif how == "paper":
+            paper_fill(plate.copy(), plate, masks[c["name"]], union)   # a dry run on a copy
     clean = clean_plate(plate, masks, cuts, spec["fill"], art, editor)
     stage = Path(tempfile.mkdtemp(prefix=".etch-", dir=art))
     try:

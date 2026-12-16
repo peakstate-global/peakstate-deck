@@ -240,6 +240,50 @@ try:
         check("100x100" in str(e), f"bad layer refused: {e}")
     check(not paid, "no paid edit ran before the refusal")
 
+    # 7g. round 3: an edit at the same 16:9 aspect is resized to the plate; any other size is refused
+    sp = {"cutouts": [{"name": "sign", "prompt": {"box": [394, 294, 646, 566]}}],
+          "fill": [{"region": "sign", "with": {"mask_edit": "fill"}}]}
+    d9, a9 = deck_with(tmp, sp, name="resize")
+    big = lambda img, m, pr: Image.new("RGB", (2720, 1530), (10, 200, 10))
+    res9 = etch.etch(d9, "resize", Fake([mask("rect")]), editor=big)
+    c9 = Image.open(a9 / "clean.png")
+    check(c9.size == (1920, 1080) and c9.getpixel((520, 430))[1] > 150, "a 2720x1530 edit is resized into the plate")
+    check(c9.getpixel((100, 100))[:3] == Image.open(a9 / "plate.png").convert("RGB").getpixel((100, 100)), "plate pixels outside the alpha stay")
+    for bad in ((1000, 1000), (2720, 1531)):
+        try:
+            etch.etch(d9, "resize", Fake([mask("rect")]), editor=lambda i, m, pr, b=bad: Image.new("RGB", b))
+            check(False, f"edit size {bad} must be refused")
+        except etch.EtchError as e:
+            check(f"{bad[0]}x{bad[1]}" in str(e), f"edit size {bad} refused: {e}")
+
+    # 7h. round 3: a source that is a fixed or cut-out output is refused before inference, any case
+    for i, (plate_name, extra_fill) in enumerate((("clean.png", "bg.png"), ("CLEAN.png", "bg.png"), ("plate.png", "SIGN.png"),
+                                                  ("plate.png", "Clean.PNG"), ("plate.png", "cutouts.json"))):
+        spx = {"plate": plate_name, "cutouts": [{"name": "sign", "prompt": {"box": [394, 294, 646, 566]}}],
+               "fill": [{"region": "sign", "with": {"layer": extra_fill}}]}
+        dx, ax = deck_with(tmp, spx, name=f"coll{i}", plate=plate_name,
+                           extra={extra_fill: lambda p: Image.new("RGBA", (1920, 1080), (1, 2, 3, 255)).save(p, "PNG")})
+        ran = []
+        try:
+            etch.etch(dx, f"coll{i}", lambda pl, jobs: ran.append(1) or [mask("rect")])
+            check(False, f"{plate_name}/{extra_fill} must be refused")
+        except etch.EtchError as e:
+            check("overwrite" in str(e), f"{plate_name}/{extra_fill} refused: {e}")
+        check(not ran, "refused before inference")
+
+    # 7i. round 3: a paper fill that cannot work is refused before a paid edit
+    sp = {"cutouts": [{"name": "sign", "prompt": {"box": [394, 294, 646, 566]}},
+                      {"name": "disc", "prompt": {"box": [1194, 494, 1406, 706]}}],
+          "fill": [{"region": "sign", "with": {"mask_edit": "x"}}, {"region": "disc", "with": "paper"}]}
+    di, ai = deck_with(tmp, sp, name="nopaper", make=lambda p: Image.new("RGB", (1920, 1080), (30, 30, 30)).save(p))
+    paid = []
+    try:
+        etch.etch(di, "nopaper", Fake([mask("rect"), mask("disc")]), editor=lambda *a: paid.append(a))
+        check(False, "a paper fill with no paper must be refused")
+    except etch.EtchError as e:
+        check("paper" in str(e), f"no-paper refused: {e}")
+    check(not paid, "no paid edit ran before the paper refusal")
+
     # 7f. an interrupted venv (bin/python, imports fail) is not complete
     d8 = Path(tmp) / "data4"; (d8 / "etch-venv" / "bin").mkdir(parents=True); etch_models.etch_python(d8).write_text("")
     check(not etch_models.venv_complete(d8, lambda c, **k: _R2(1)), "a venv that fails its imports is rebuilt")
