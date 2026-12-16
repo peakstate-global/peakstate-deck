@@ -34,6 +34,10 @@ if os.environ.get("STUB_FAIL"):
 size = (2720, 1530) if q == "2K" else (1344, 756)
 Image.new("RGB", size, (30, 90, 160)).save(out)
 tid = "t%d" % time.monotonic_ns()
+if log and os.environ.get("STUB_SLEEP_AFTER"):   # a submitted task with no billed cost yet, in flight
+    with open(log, "a") as f:
+        f.write(json.dumps({"event": "submit", "task_id": tid, "cost": None}) + "\\n")
+    time.sleep(float(os.environ["STUB_SLEEP_AFTER"]) * (1 + int(a[a.index("--prompt") + 1][-1]) % 3))  # staggered finishes
 if log:
     with open(log, "a") as f:
         f.write(json.dumps({"task_id": tid, "cost": 0.05}) + "\\n")
@@ -181,6 +185,23 @@ r = deck_cmd("concepts", deck, spec("to.json", [{"id": "slow", "prompt": "SECRET
              extra_env={"STUB_SLEEP": "5", "DECK_GEN_TIMEOUT": "1"})
 check("Traceback" not in r.stderr and "HOUSE-STYLE" not in r.stderr + r.stdout and "SECRET-SLOW" not in r.stderr + r.stdout
       and "slow" in r.stdout + r.stderr, f"timeout is a clean failure: {r.stderr[-300:]}")
+
+# round 2: every reservation is taken before any call. A cap that fits exactly 6 worst cases draws 6
+# (in-flight task rows must not starve a later reserve); a cap that fits 5 spends nothing.
+rows6 = [{"id": f"r{i}", "prompt": f"p{i}"} for i in range(6)]
+d6 = tmp / "deck6"
+deck_cmd("init", d6, "--illustrated", "--theme", "none")
+(d6 / "Working").mkdir(exist_ok=True)
+(d6 / "Working" / "prompts.json").write_text(json.dumps(PROMPTS))
+def set_cap(d, v):
+    mm = json.loads((d / "deck.json").read_text()); mm["image_cap_usd"] = v; (d / "deck.json").write_text(json.dumps(mm))
+set_cap(d6, 0.75)
+before = n_calls()
+r = deck_cmd("concepts", d6, spec("six.json", rows6), extra_env={"STUB_SLEEP_AFTER": "0.5"})
+check(r.returncode == 1 and n_calls() == before and not (d6 / "art" / "tasks.jsonl").exists(), "cap fitting 5 of 6 spends nothing")
+set_cap(d6, 0.90)
+r = deck_cmd("concepts", d6, spec("six.json", rows6), extra_env={"STUB_SLEEP_AFTER": "0.5"})
+check(r.returncode == 0 and "drawn 6" in r.stdout and n_calls() == before + 6, f"cap fitting exactly 6 draws 6: {r.stdout}{r.stderr[-300:]}")
 
 print("FAILED" if failures else "ok", len(failures))
 sys.exit(1 if failures else 0)

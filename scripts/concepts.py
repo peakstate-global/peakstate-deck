@@ -160,14 +160,9 @@ def plan(deck: Path, rows: list[dict], kind: str, prompts: dict) -> list[dict]:
     return jobs
 
 
-def draw_one(job: dict, gen: Path, ledger: Path, cap: float, stage_root: Path) -> str:
-    """Reserve, call gen-image to a temp name, decode, then move into place. Returns '' or an error."""
-    try:
-        rid = spend_ledger.reserve(ledger, cap, 1, WORST_USD)
-    except spend_ledger.CapExceeded as e:
-        return f"would pass the US${cap:.2f} cap, not called ({e})"
-    except spend_ledger.LedgerError as e:
-        return f"the spend ledger cannot be trusted: {e}"
+def draw_one(job: dict, gen: Path, ledger: Path, rid: str, stage_root: Path) -> str:
+    """Call gen-image (reservation rid already taken) to a temp name, decode, then move into place.
+    Returns '' or an error."""
     task, cost = None, None
     stage = Path(tempfile.mkdtemp(prefix=".concepts-", dir=stage_root))
     try:
@@ -228,8 +223,20 @@ def run(deck: Path, spec: Path, kind: str, gen: Path) -> tuple[list[str], list[s
                                f"US${spent:.2f} spent, which passes the US${cap:.2f} cap. Nothing was called.")
         (deck / "art").mkdir(exist_ok=True)
         (deck / "Working").mkdir(exist_ok=True)
+        # Reserve every job up front, one at a time: in-flight task rows of earlier calls are counted
+        # beside their reservations, so reserving inside the parallel loop can refuse a paid-for run.
+        rids: list[str] = []
+        try:
+            for _ in todo:
+                rids.append(spend_ledger.reserve(ledger, cap, 1, WORST_USD))
+        except (spend_ledger.CapExceeded, spend_ledger.LedgerError) as e:
+            for rid in rids:                      # the ledger has no release: reconcile at 0, spend nothing
+                spend_ledger.reconcile(ledger, rid, 0.0)
+            raise ConceptError(f"the run would pass the US${cap:.2f} cap or the ledger cannot be trusted; "
+                               f"nothing was called ({e})") from None
         with ThreadPoolExecutor(PARALLEL) as ex:
-            errs = list(ex.map(lambda j: draw_one(j, gen, ledger, cap, deck / "Working"), todo))
+            errs = list(ex.map(lambda jr: draw_one(jr[0], gen, ledger, jr[1], deck / "Working"),
+                               zip(todo, rids)))
     else:
         errs = []
     failed = [f"{j['id']}: {e}" for j, e in zip(todo, errs) if e]
