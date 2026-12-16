@@ -84,11 +84,11 @@ def load_spec(art: Path) -> dict:
         if not isinstance(c, dict):
             raise EtchError(f"{what}: an object is needed")
         name = c.get("name")
-        if not isinstance(name, str) or not NAME_RE.match(name) or name in ("clean", "cutouts") \
-                or name == Path(plate).stem or name in seen:
+        if not isinstance(name, str) or not NAME_RE.match(name) or name.lower() in ("clean", "cutouts") \
+                or name == Path(plate).stem or name.lower() in seen:
             raise EtchError(f"{what}: \"name\" must be a unique file-safe name (letters, digits, - and _), "
                             "not clean, cutouts or the plate's own name")
-        seen.add(name)
+        seen.add(name.lower())
         what = f"cut-out {name}"
         p = c.get("prompt")
         if not isinstance(p, dict) or len(p) != 1 or next(iter(p)) not in DEFAULT_MODEL:
@@ -136,7 +136,7 @@ def load_spec(art: Path) -> dict:
             raise EtchError(f"cut-out {c['name']}: its output file would overwrite an input of the same name "
                             "(the plate, a prompt layer or a fill layer). Rename the cut-out.")
     for f_ in raw.get("fill", []):
-        if not isinstance(f_, dict) or f_.get("region") not in seen:
+        if not isinstance(f_, dict) or f_.get("region") not in {c["name"] for c in cuts}:
             raise EtchError(f"fill entry {f_!r}: \"region\" must name a cut-out")
         w = f_.get("with")
         ok = w == "paper" or (isinstance(w, dict) and len(w) == 1 and isinstance(next(iter(w.values())), str)
@@ -235,6 +235,19 @@ def paper_fill(clean: Image.Image, plate: Image.Image, cut: Image.Image, others:
     clean.paste(fill, win[:2], cutw)
 
 
+def layer_fill(art: Path, how: dict, name: str, m: Image.Image, size) -> Image.Image:
+    """The split background for one cut-out, refused when its size or alpha coverage is wrong."""
+    with Image.open(art / how["layer"]) as im:
+        bg = im.convert("RGBA")
+    if bg.size != size:
+        raise EtchError(f"fill for {name}: the split background is {bg.width}x{bg.height}, "
+                        f"not {size[0]}x{size[1]}")
+    covered = ImageChops.multiply(m, bg.getchannel("A").point(lambda v: 0 if v >= check_layers.ALPHA_THR else 255))
+    if covered.getbbox():
+        raise EtchError(f"fill for {name}: the split background has a hole where {name} was cut")
+    return bg.convert("RGB")
+
+
 def clean_plate(plate, masks, cuts, fills, art, editor) -> Image.Image:
     """The plate with every mask painted out, each filled as etch.json says."""
     clean = plate.copy().convert("RGB")
@@ -246,15 +259,7 @@ def clean_plate(plate, masks, cuts, fills, art, editor) -> Image.Image:
         if how == "paper":
             paper_fill(clean, plate, m, union)
         elif "layer" in how:
-            with Image.open(art / how["layer"]) as im:
-                bg = im.convert("RGBA")
-            if bg.size != plate.size:
-                raise EtchError(f"fill for {c['name']}: the split background is {bg.width}x{bg.height}, "
-                                f"not {plate.width}x{plate.height}")
-            covered = ImageChops.multiply(m, bg.getchannel("A").point(lambda v: 0 if v >= check_layers.ALPHA_THR else 255))
-            if covered.getbbox():
-                raise EtchError(f"fill for {c['name']}: the split background has a hole where {c['name']} was cut")
-            clean.paste(bg.convert("RGB"), (0, 0), m)
+            clean.paste(layer_fill(art, how, c["name"], m, plate.size), (0, 0), m)
         else:
             grown = m.filter(ImageFilter.MaxFilter(2 * MASK_GROW + 1))
             edited = editor(clean, grown, how["mask_edit"])
@@ -373,6 +378,10 @@ def etch(deck: Path, slide: str, backend, editor=None) -> dict:
             raise EtchError(f"the model found nothing to cut for {c['name']}. Check its prompt.")
         masks[c["name"]] = m
         crops[c["name"]] = (max(b[0] - PAD, 0), max(b[1] - PAD, 0), min(b[2] + PAD, CANVAS[0]), min(b[3] + PAD, CANVAS[1]))
+    for c in cuts:   # every free local check first, so a refusal never follows a paid mask edit
+        how = spec["fill"][c["name"]]
+        if isinstance(how, dict) and "layer" in how:
+            layer_fill(art, how, c["name"], masks[c["name"]], plate.size)
     clean = clean_plate(plate, masks, cuts, spec["fill"], art, editor)
     stage = Path(tempfile.mkdtemp(prefix=".etch-", dir=art))
     try:

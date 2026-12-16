@@ -73,12 +73,20 @@ def build_venv(data: Path, run=subprocess.run) -> None:
                      "Install uv (https://docs.astral.sh/uv/) and run `bin/deck etch --setup` again.")
 
 
+def venv_complete(data: Path, run=subprocess.run) -> bool:
+    """True when the etch python exists and imports every package (an interrupted install leaves bin/python)."""
+    py = etch_python(data)
+    mods = ", ".join(["torch", "torchvision", "PIL", "numpy", "transformers", "huggingface_hub", "timm",
+                      "einops", "kornia", "safetensors"])
+    return py.exists() and run([str(py), "-c", f"import {mods}"], capture_output=True).returncode == 0
+
+
 def setup(data: Path, download=None, run=subprocess.run, pins=None, venv_ok=None) -> list[str]:
     """Build the etch venv when it is missing, then fetch every pinned file that is missing or wrong.
     Returns the files it downloaded (empty on an idempotent second run)."""
     data = Path(data)
     models = data / "models"
-    have_venv = etch_python(data).exists() if venv_ok is None else venv_ok
+    have_venv = venv_ok if venv_ok is not None else venv_complete(data, run)
     if not have_venv:
         print("Building the etch venv (PyTorch, about 1 GB)...", file=sys.stderr)
         build_venv(data, run)

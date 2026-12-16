@@ -200,6 +200,9 @@ try:
         pass   # the stub writes no file, so the sha256 check stops it after the call under test
     check(ran and ran[0][0] == str(etch_models.etch_python(Path(tmp) / "data3")), f"download runs under the etch python: {ran}")
 
+    class _R2:
+        def __init__(self, rc): self.returncode = rc
+
     # 7c. a cut-out name that matches an input filename stem is refused, case-insensitively
     for nm, extra_spec in (("Plate2", {"plate": "plate2.png"}), ("Hint", None), ("FILL1", None)):
         sp = {"cutouts": [{"name": nm, "prompt": {"layer": "hint.png"}}],
@@ -212,6 +215,35 @@ try:
         except etch.EtchError as e:
             check("input" in str(e), f"{nm} refused with a clear error: {e}")
         check((a2 / "hint.png").is_file() and (a2 / "fill1.png").is_file(), "inputs untouched")
+
+    # 7d. output names collide case-insensitively with reserved outputs and each other
+    for i, names in enumerate((["Clean"], ["Sign", "sign"], ["CUTOUTS"])):
+        sp = {"cutouts": [{"name": n, "prompt": {"box": [394, 294, 646, 566]}} for n in names],
+              "fill": [{"region": n, "with": "paper"} for n in names]}
+        d7, a7 = deck_with(tmp, sp, name=f"case{i}")
+        try:
+            etch.etch(d7, f"case{i}", Fake([])); check(False, f"{names} must be refused")
+        except etch.EtchError as e:
+            check("name" in str(e), f"{names} refused: {e}")
+        check(not (a7 / "cutouts.json").exists(), "a refused name writes nothing")
+
+    # 7e. a bad layer fill is refused before any paid mask edit
+    sp = {"cutouts": [{"name": "sign", "prompt": {"box": [394, 294, 646, 566]}},
+                      {"name": "disc", "prompt": {"box": [1194, 494, 1406, 706]}}],
+          "fill": [{"region": "sign", "with": {"mask_edit": "paper"}}, {"region": "disc", "with": {"layer": "bg.png"}}]}
+    d7, a7 = deck_with(tmp, sp, name="prepaid", extra={"bg.png": lambda p: Image.new("RGBA", (100, 100)).save(p)})
+    paid = []
+    try:
+        etch.etch(d7, "prepaid", Fake([mask("rect"), mask("disc")]), editor=lambda *a: paid.append(a))
+        check(False, "a bad layer fill must be refused")
+    except etch.EtchError as e:
+        check("100x100" in str(e), f"bad layer refused: {e}")
+    check(not paid, "no paid edit ran before the refusal")
+
+    # 7f. an interrupted venv (bin/python, imports fail) is not complete
+    d8 = Path(tmp) / "data4"; (d8 / "etch-venv" / "bin").mkdir(parents=True); etch_models.etch_python(d8).write_text("")
+    check(not etch_models.venv_complete(d8, lambda c, **k: _R2(1)), "a venv that fails its imports is rebuilt")
+    check(etch_models.venv_complete(d8, lambda c, **k: _R2(0)), "a venv that imports is complete")
 
     # 8. a normal run with no models refuses and names --setup; it never touches the network
     env = dict(os.environ, XDG_DATA_HOME=str(Path(tmp) / "nodata"))
