@@ -90,11 +90,80 @@ instead of cutting.** The audience should feel they move through one world, not 
 - **Zoom into a detail.** Key the detail on both slides, small on the first and large on the
   second, with `data-morph-scale`. The next slide is the inside of the thing the audience was
   looking at.
+- **Never morph a word only because it repeats.** Key an element when it is the same object on
+  both slides. A word that appears twice is two words; joining them sends one slide's text flying
+  to a place it does not belong.
 - **Keep the immersive move for continuity.** A section change is a real change of place, so it
   pushes or cuts. Immersion between unrelated slides is arbitrary motion.
 - **Distant callbacks.** When a later slide answers an earlier one (a problem board and its answer
   board), make them neighbours, or repeat the earlier board just before the answer so the pair can
   morph.
+
+## Camera moves (a recipe, not runtime code)
+
+A camera move makes layers of one scene travel at different rates, so near things go further than
+far ones (parallax by scale). The runtime does not ship one: a deck writes it with the Web
+Animations API on its own layers. The numbers below come from a 44-slide illustrated deck; treat
+them as a starting point and measure your own scene.
+
+**When.** One hero move per deck (the framework slide or the close), and a gentle dolly only where
+slides share a scene. Click step-builds carry the rest. A move needs the art split into layers
+(`bin/deck layers`, about US$0.16 for a three-layer split at 2K), so it costs money and it is the
+motion most exposed to a screen-share's dropped frames. Test it on the receiving screen first.
+
+**Rules for every camera move.**
+
+- Animate `transform` and `opacity` of whole layers, in plate coordinates. Never resize the art.
+- Each layer is its own scale about one focus point: far plane least, near plane most.
+- Everything lands on the settled frame (`translate(0,0) scale(1)`), which is plain CSS. Going
+  back, print, `?export`, `?audit` and reduced motion show that settled frame, with no replay.
+- A key press or click during the move finishes every run at once. The presenter is never blocked.
+- The move counts as foreground motion: it settles inside the 7 second rule (design for 5), and
+  `?motion` must read it as arrival motion. Every camera move stays under seven seconds, the
+  close included (see the closing glide below).
+- Fall back to the melt when the previous slide is the one that already holds the same art.
+
+**Dolly (the hook slides).** The camera moves forward on one scene. Give each layer a depth `d`
+(0 plate, 1 cut-outs, 2 words) and a focus point (`1300 540` in 1920x1080 plate pixels unless the
+slide names another). Words arrive by their own family, not by the dolly.
+
+| Part | Out (old slide) | In (new slide) |
+|---|---|---|
+| Scale | 1 to 1.1 + 0.12 d | 0.9 - 0.06 d to 1 |
+| Blur | 0 to 2 + 2 d px | none |
+| Opacity | 1 to 0 | 0 to 1 |
+| Duration | 620 + 40 d ms, ease-in | 900 + 120 d ms, ease-out, 120 ms delay |
+| Origin | the focus point, measured per layer | the same |
+
+**Swoop (one hero slide).** Arriving forward, the camera starts high above the subject and dives
+to the composed frame in 2.8 s with `cubic-bezier(.22,.8,.18,1)` and `fill: backwards`.
+
+| Layer | Start (translate, scale) | Duration |
+|---|---|---|
+| Far (sky, range) | 0, 140 px, 1.35 | 2.4 s |
+| Middle (mountain) | -260, 520 px, 2.6 | 2.8 s |
+| Near (climbers) | -900, 1400 px, 4.2, opacity 0 until 35% of the move | 3.1 s |
+| Haze (paper mist between far and middle) | opacity .95, scale 1.6 to opacity 0, scale 1 | 2.2 s, ease-out |
+
+The title lands as the camera settles (mark it settled 0.5 s before the end). Arriving from a
+slide that already shows the same frame, skip the swoop and settle at once.
+
+**Section titles that fly into one part.** Reuse the swoop's layers. Each sits in a rig whose
+transform is the settled frame at its own scale about the target (2.2x, or 1.7x where a flag or
+summit must stay in frame). The flight takes 1.7 s, the sharp copy is a circle mask over a soft
+faded copy, and the focus pulls in during the last 0.7 s. Clip the overscanned layers with
+`clip-path` so `?audit` reads no overflow. A 2560 px layer holds up at 2.2x at 1920x1080, so no
+close-up needs redrawing.
+
+**A closing glide inside the 7 s gate.** The camera eases out over 2.35 s after a 0.36 s delay,
+then a slower 3.9 s glide continues across six planes, each change of scale pivoting at the same
+point so the route stays continuous. The last plane ends about 6.6 s after arrival, under the
+7 s limit of `?motion`, which has no exemption. If a glide must run longer, cut planes rather
+than stretch the clock.
+
+**Counter-metric.** The thing a camera move buys is how alive the deck feels. Its counter-metric is
+the seconds of foreground motion after a slide arrives or after a click. If that number rises, the
+deck is performing more and persuading less.
 
 ## Match the motion to the metaphor
 
@@ -118,6 +187,15 @@ Pick the motion that acts out the idea. These are starting points, not a fixed l
 | Time passing, a living scene | A slow background drift (`data-ambient`) |
 | Time passing in a layered scene | Idle drift: the layers of a `.deck-layers` stack move a few pixels, nearer ones further |
 | A person present and attentive in the scene | Character loops: the figure breathes and sways, and blinks now and then |
+| Hanging on, waiting, a sign of the times | `mx-sway`: the one cut-out sways a third of a degree on its pin (`--mx-pivot`) |
+| Still afloat, not too late, at rest but alive | `mx-bob`: the boat rocks a fifth of a degree and dips 3px |
+| A machine or process turning over | `mx-spin` on a flat cog (face on, never a drawn 3D object), its meshing neighbour on `mx-spin-rev` |
+| Time ticking away, a clock that keeps time | `mx-spin` on the flat clock hand, `--mx-period: 60s` |
+| Time running out, a limited supply | `mx-sand`: grains run through the hourglass neck |
+| Small amounts that add up, slow accumulation | `mx-snow`: flakes drift down over the scene |
+| Something fresh, hot or freshly brewed | `mx-steam`: three wisps rise off the cup and fade |
+| Searching, warning, a guiding light | `mx-sweep`: the beam turns through you, dimming as it faces away |
+| Being carried by a bigger force, reacting to it | `mx-follow`: the hands on the wheel answer the lead's motion `--mx-lag` later |
 | Moving deeper into one idea | A zoom morph into a detail, or a pan across one scene on a linked pair |
 | Travelling through one world | Parallax: far layers drift slower than the slide during the push |
 

@@ -435,6 +435,47 @@
                '  [' + (c.getAttribute('data-screen-label') || '') + ']' +
                (over > 1 ? '  <- ' + culprit : ''));
     });
+    /* LAYER FAIL / LAYER STALE / PROVENANCE. build.py inlines #deck-audit only
+       for a deck with cut-outs or in illustrated mode, so a drawn deck reads
+       exactly as before. The page cannot hash files under file://; build.py
+       did that, and this only compares the two maps.
+         LAYER FAIL   check-layers failed this slide's cut-outs
+         LAYER STALE  a file changed (or appeared) since check-layers ran, or
+                      the slide has no check-layers record at all
+         PROVENANCE   an illustrated deck with no accountable author */
+    var ad = document.getElementById('deck-audit');
+    if (ad) {
+      var A = JSON.parse(ad.textContent), L = A.layers || {};
+      var exp = L.expected || {}, cur = L.current || {};
+      // Union of both maps: a slide whose cutouts.json was deleted is only in `expected`.
+      var ids = Object.keys(exp).concat(Object.keys(cur).filter(function (id) { return !(id in exp); }));
+      ids.sort().forEach(function (id) {
+        var rec = exp[id];
+        if (!rec) { bad++; out.push('   ! LAYER STALE ' + id + ': no check-layers record; run bin/deck check-layers'); return; }
+        var was = rec.files || {}, now = cur[id] || {}, changed = [];
+        // A failing check can stop before it hashes every file, so a file the
+        // record never saw is not news on a failing record.
+        Object.keys(now).forEach(function (f) { if (now[f] !== was[f] && (rec.ok || f in was)) changed.push(f); });
+        Object.keys(was).forEach(function (f) { if (!(f in now)) changed.push(f); });
+        if (changed.length) {
+          bad++;
+          out.push('   ! LAYER STALE ' + id + ': ' + changed.join(', ') +
+                   ' changed since check-layers ran; run it again');
+        }
+        if (!rec.ok) {
+          bad++;
+          var why = (rec.reasons || []).map(function (r) {
+            return r.check + (r.cutout ? ' [' + r.cutout + ']' : '') + ' ' + r.reason;
+          });
+          out.push('   ! LAYER FAIL ' + id + ': ' + (why.join('; ') || 'check-layers failed'));
+        }
+      });
+      if (A.provenance) {
+        bad++;
+        out.push('   ! PROVENANCE no accountable author: add author.json to the kit and re-init, ' +
+                 'or put one in Working/author.json, then rebuild');
+      }
+    }
     out.push('', bad ? bad + ' PROBLEM(S)' : 'all ' + cards.length + ' slides clean');
     var report = out.join('\n');
     console.log(report);
@@ -449,8 +490,10 @@
        LATE        it ends after 7s: the room cannot come back to the speaker
        LOOP        an animation runs for ever and is not inside [data-ambient]
        ambient     a declared background loop, allowed and counted
-     ponytail: arrival only. Motion started by a click build or a script timer
-     (a typed log) is not seen; step the builds here if that ever matters. ── */
+     Then it steps every click build and gives each click a line of its own,
+     measured from the click: what is new since the click, after the click has
+     landed everything earlier (the engine's own rule).
+     ponytail: motion started by a script timer (a typed log) is not seen. ── */
   if (/[?&]motion\b/.test(location.search)) {
     var SETTLE = 7000;
     // A timer, not requestAnimationFrame: headless --dump-dom runs on virtual
@@ -460,16 +503,14 @@
     var motionAudit = async function () {
       await customElements.whenDefined('deck-stage');
       var lines = [], bad = 0;
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) lines.push('reduced motion is on: nothing animates, so nothing is measured', '');
-      for (var k = 0; k < cards.length; k++) {
-        var c = cards[k];
-        if (c.hasAttribute('data-hidden-src') || c.hasAttribute('data-hidden')) continue;
-        host.goTo(k);
-        await frame();
+      // A build not yet shown hides its motion: that motion belongs to the click that shows it.
+      var hidden = function (t) { return !!t.closest('[data-build]:not([data-built])'); };
+      // The verdict on slide c's visible animations, leaving out those in `skip`.
+      var measure = function (c, skip) {
         var end = 0, loops = 0, ambient = 0;
         document.getAnimations().forEach(function (a) {
           var t = a.effect && a.effect.target;
-          if (!t || !c.contains(t)) return;
+          if (!t || !c.contains(t) || skip.has(a) || hidden(t)) return;
           var ct = a.effect.getComputedTiming();
           if (ct.endTime === Infinity) { if (t.closest('[data-ambient]')) ambient++; else loops++; }
           else end = Math.max(end, ct.endTime);
@@ -477,10 +518,30 @@
         var late = end > SETTLE;
         if (late) bad++;
         if (loops) bad++;
-        lines.push(pad2(k + 1) + ' ' + (late ? 'LATE ' : '') + (end ? 'settles ' + (end / 1000).toFixed(1) + 's' : (loops ? '' : 'still')) +
-                   (loops ? '  LOOP x' + loops + ' (mark data-ambient if it is background)' : '') +
-                   (ambient ? '  ' + ambient + ' ambient' : '') +
-                   '  [' + (c.getAttribute('data-screen-label') || '') + ']');
+        return (late ? 'LATE ' : '') + (end ? 'settles ' + (end / 1000).toFixed(1) + 's' : (loops ? '' : 'still')) +
+               (loops ? '  LOOP x' + loops + ' (mark data-ambient if it is background)' : '') +
+               (ambient ? '  ' + ambient + ' ambient' : '');
+      };
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) lines.push('reduced motion is on: nothing animates, so nothing is measured', '');
+      for (var k = 0; k < cards.length; k++) {
+        var c = cards[k];
+        // data-deck-skip: presenting never reaches the slide, so its motion is not a problem.
+        if (c.hasAttribute('data-hidden-src') || c.hasAttribute('data-hidden') || c.hasAttribute('data-deck-skip')) continue;
+        host.goTo(k);
+        await frame();
+        var label = c.getAttribute('data-screen-label') || '';
+        lines.push(pad2(k + 1) + ' ' + measure(c, new Set()) + '  [' + label + ']');
+        // Click builds: each click lands what runs, then starts its own motion.
+        for (var n = 1; host.peek(1).kind === 'reveal'; n++) {
+          // Seen already: what ran visibly before the click. A hidden loop counts when it shows.
+          var before = new Set(document.getAnimations().filter(function (a) {
+            var t = a.effect && a.effect.target;
+            return t && !hidden(t);
+          }));
+          host.next();
+          await frame();
+          lines.push('     click ' + n + ' ' + measure(c, before) + '  [' + label + ', click ' + n + ']');
+        }
       }
       lines.push('', bad ? bad + ' PROBLEM(S)' : 'all presented slides settle by ' + SETTLE / 1000 + 's');
       var report = lines.join('\n');

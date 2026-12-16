@@ -245,6 +245,20 @@ deck-stage > section:is(.dark, .meta, .exercise) {
 sup.cite { font-size: .62em; color: var(--deck-accent); padding-left: 2px; vertical-align: super; }
 .refs + .pblock { margin-top: 24px; }
 
+/* References, two columns, with the provenance block set small under the list.
+   The default for an illustrated deck: .refgrid holds two .apa lists (the second
+   continues the numbering with --ref-from) and the .prov block sits in the
+   right column under its list. */
+.refgrid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 56px; align-items: start; }
+.refgrid .apa { counter-reset: r var(--ref-from, 0); }
+.refgrid .apa li { font-size: 15.5px; line-height: 1.22; margin-bottom: 5px; }
+.refgrid .apa a { word-break: break-all; }
+.prov { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 14px 0 0;
+  padding-top: 10px; border-top: 1px solid var(--line);
+  font-size: 12.5px; line-height: 1.32; color: var(--ink-2); }
+.prov dt { font-weight: 600; color: var(--ink); }
+.prov dd { margin: 0; white-space: pre-line; }
+
 /* ── the provenance block ──────────────────────────────────────────────────
    Four labels: Attribution, Accountable, Limitations, References. On the
    references page the References line is omitted, because that page is it.
@@ -427,4 +441,141 @@ html[data-builds-all] .deck-figure { rotate: none !important; scale: none !impor
 @media (prefers-reduced-motion: reduce) {
   :is(.deck-layer, .deck-figure, .deck-blink) { animation: none !important; }
   .deck-figure { rotate: none !important; scale: none !important; transform: none !important; }
+}
+
+/* mx-kit v1 */
+/* ── cut-outs: step-builds ────────────────────────────────────────────────
+   An illustrated slide is one scene in plate coordinates (1920x1080): the
+   clean plate, then each cut-out at its x, y, w, h from cutouts.json. The
+   scene is an mx-develop wrapper, so the choreography develops the plate and
+   leaves every build to its own click.
+     <div class="mx-develop mx-scene" data-ambient>
+       <img class="mx-plate" src="art/<id>/clean.webp" alt="">
+       <img class="mx-cut mx-arrive" data-build src="art/<id>/<name>.webp" alt=""
+            style="left:Xpx; top:Ypx; width:Wpx; height:Hpx">
+     </div>
+   A cut-out with data-build is fully invisible before its click: opacity 0
+   and visibility hidden, so no faded ghost and no hit area. Visibility
+   transitions with the fade, so a back step hides it only once it has faded.
+   Entrances (numbers from the reference deck):
+   - mx-wipe: ink wipes in left to right, with a 14px rise (a curve, a line).
+   - mx-raise: comes up 46px out of what is behind it, tipped 1.5deg (a placard).
+   - mx-arrive: settles 10px down into place from 96% (people, a camp).
+   - mx-fill: fills up from its bottom edge (a bar, a level).
+   Entrances own transform, clip-path and opacity; the idle loops below own
+   the individual rotate, translate and scale properties (and filter, for the
+   sweep's dimming), so one cut-out can take an entrance and a loop. */
+.mx-scene { position: absolute; inset: 0; overflow: hidden; }
+.mx-plate { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.mx-cut { position: absolute; display: block; }
+.mx-wipe[data-build] { clip-path: inset(0 0 0 0);
+  transition: clip-path .9s cubic-bezier(.3, .7, .2, 1), opacity .35s ease, visibility .35s,
+              transform .7s cubic-bezier(.2, .9, .3, 1.25); }
+.mx-raise[data-build] {
+  transition: opacity .3s ease, visibility .3s, transform .55s cubic-bezier(.2, .9, .3, 1.15); }
+.mx-arrive[data-build] {
+  transition: opacity .45s ease, visibility .45s, transform .6s cubic-bezier(.2, .9, .3, 1.2); }
+/* One attribute of specificity, before the loop pivots: a loop on the same
+   cut-out keeps its pivot, and the entrance turns about it too. */
+:where(.mx-wipe, .mx-raise, .mx-arrive)[data-build] { transform-origin: 50% 100%; }
+.mx-fill[data-build] { clip-path: inset(0 0 0 0);
+  transition: clip-path .85s cubic-bezier(.25, .8, .25, 1), opacity .2s ease, visibility .2s; }
+html:not([data-builds-all]) [data-build]:is(.mx-wipe, .mx-raise, .mx-arrive, .mx-fill):not([data-built]) { opacity: 0; visibility: hidden; }
+html:not([data-builds-all]) .mx-wipe[data-build]:not([data-built]) { transform: translateY(14px) scale(.98); clip-path: inset(0 100% 0 0); }
+html:not([data-builds-all]) .mx-raise[data-build]:not([data-built]) { transform: translateY(46px) rotate(-1.5deg); }
+html:not([data-builds-all]) .mx-arrive[data-build]:not([data-built]) { transform: translateY(10px) scale(.96); }
+html:not([data-builds-all]) .mx-fill[data-build]:not([data-built]) { transform: none; clip-path: inset(100% 0 0 0); }
+
+/* ── cut-outs: the idle-loop library ──────────────────────────────────────
+   Each loop runs only inside [data-ambient], so ?motion counts it as
+   ambient, and only on the slide on screen (or the one a change is still
+   holding): inactive slides are visibility:hidden, which does not stop an
+   animation. Put a loop on one cut-out, the part that moves, never on the
+   plate: a moving plate reads as blur. A loop on an .mx-plate, or on anything
+   holding one, is switched off below.
+   --mx-pivot sets the turning point, --mx-period the time round, --mx-lag
+   the follower's delay. Meanings (the motion rules want one per loop):
+   - mx-sway: rotate -0.35deg to 0.35deg every 6s about --mx-pivot (top
+     centre). A sign or card hanging on its pin.
+   - mx-bob: rock 0.18deg and dip 3px every 7.5s. A boat on still water.
+   - mx-spin: one full turn every 24s about the centre. FLAT OBJECTS ONLY (a
+     cog seen face on, a clock hand at 60s): a drawn 3D object turned by a 2D
+     transform reads as a cut-out. Give the meshing neighbour mx-spin-rev, and
+     set each period from its tooth count.
+   - mx-spin-rev: the same turn the other way.
+   - mx-sand: a 3px stream of grains runs down every 0.5s. Sand through an
+     hourglass neck; set its height.
+   - mx-snow: flakes (<i>, each with left, --s size, --d fall time, --w drift)
+     fall the slide's height. Time passing, slowly.
+   - mx-steam: three wisps (<i></i> x3) rise and fade every 4.2s. Something hot.
+   - mx-sweep: a beam turns through the viewer every 9s, eased so it moves
+     fastest edge on, dimming as it faces away. A lighthouse, a search.
+   - mx-follow: rotate -1deg to 1deg every 7s, --mx-lag (0.7s) behind its
+     lead. Secondary motion: hands on a wheel the ship rolls, a tail. Put it
+     inside an mx-sway or mx-bob lead: it takes the lead's period, default
+     or set. */
+@keyframes mx-sway { 0%, 100% { rotate: -.35deg; } 50% { rotate: .35deg; } }
+@keyframes mx-bob { 0%, 100% { rotate: -.18deg; translate: 0 0; } 50% { rotate: .18deg; translate: 0 3px; } }
+@keyframes mx-spin { to { rotate: 360deg; } }
+@keyframes mx-spin-rev { to { rotate: -360deg; } }
+@keyframes mx-sand { from { background-position: 0 0; } to { background-position: 0 22px; } }
+@keyframes mx-snow { 0% { translate: 0 0; opacity: 0; } 8% { opacity: .9; } 50% { translate: var(--w, 0) 560px; }
+  92% { opacity: .9; } 100% { translate: 0 1120px; opacity: 0; } }
+@keyframes mx-steam { 0% { opacity: 0; translate: 0 10px; scale: .7 1; } 25% { opacity: .9; }
+  100% { opacity: 0; translate: 14px -90px; scale: 1.5 1.3; } }
+@keyframes mx-sweep { 0%, 100% { scale: 1 1; } 50% { scale: -1 1; } }
+/* The beam dims through filter: opacity(), never opacity: a build owns opacity,
+   and an infinite animation on it would override the build's fade. The
+   opacity() filter scales alpha only, so the art is neither blurred nor resampled. */
+@keyframes mx-sweep-light { 0%, 50%, 100% { filter: opacity(.9); } 25% { filter: opacity(.65); } 56%, 75% { filter: opacity(.18); } }
+@keyframes mx-follow { 0%, 100% { rotate: -1deg; } 50% { rotate: 1deg; } }
+/* Each lead publishes its period as --mx-lead-period, so an mx-follow inside
+   it keeps the same time round even on the defaults. */
+.mx-sway { transform-origin: var(--mx-pivot, 50% 0); --mx-lead-period: var(--mx-period, 6s); }
+.mx-bob { transform-origin: var(--mx-pivot, 50% 80%); --mx-lead-period: var(--mx-period, 7.5s); }
+.mx-spin, .mx-spin-rev { transform-origin: var(--mx-pivot, 50% 50%); }
+.mx-sweep { transform-origin: var(--mx-pivot, 0 50%); }
+.mx-follow { transform-origin: var(--mx-pivot, 50% 50%); }
+.mx-sand { position: absolute; width: 3px; margin-left: -1.5px; pointer-events: none; opacity: .75;
+  background: repeating-linear-gradient(to bottom, rgba(186, 140, 112, .95) 0 5px, rgba(186, 140, 112, 0) 5px 11px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 15%, #000 80%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 15%, #000 80%, transparent); }
+.mx-snow { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.mx-snow i { position: absolute; top: -24px; width: calc(10px * var(--s, 1)); height: calc(10px * var(--s, 1)); border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 45%, rgba(255, 255, 255, .6) 70%, rgba(255, 255, 255, 0));
+  box-shadow: 0 0 0 .5px rgba(150, 144, 136, .35); opacity: 0; }
+.mx-steam { position: absolute; width: 110px; height: 150px; pointer-events: none; }
+.mx-steam i { position: absolute; bottom: 0; left: 40px; width: 26px; height: 70px; border-radius: 50%; opacity: 0;
+  background: radial-gradient(closest-side, rgba(120, 112, 104, .38), rgba(120, 112, 104, 0)); filter: blur(5px); }
+.mx-steam i:nth-child(2) { left: 22px; }
+.mx-steam i:nth-child(3) { left: 56px; }
+:is(deck-stage > section[data-deck-active], deck-stage > section.deck-pushing, deck-stage > section.mx-out) :is([data-ambient], [data-ambient] *) {
+  &.mx-sway { animation: mx-sway var(--mx-period, 6s) ease-in-out infinite; }
+  &.mx-bob { animation: mx-bob var(--mx-period, 7.5s) ease-in-out infinite; }
+  &.mx-spin { animation: mx-spin var(--mx-period, 24s) linear infinite; }
+  &.mx-spin-rev { animation: mx-spin-rev var(--mx-period, 24s) linear infinite; }
+  &.mx-sand { animation: mx-sand .5s linear infinite; }
+  &.mx-snow i { animation: mx-snow var(--d, 24s) linear infinite; }
+  &.mx-steam i { animation: mx-steam 4.2s ease-out infinite; }
+  &.mx-steam i:nth-child(2) { animation-delay: 1.4s; }
+  &.mx-steam i:nth-child(3) { animation-delay: 2.8s; }
+  &.mx-sweep { animation: mx-sweep var(--mx-period, 9s) cubic-bezier(.3642, 0, .6358, 1) infinite,
+                          mx-sweep-light var(--mx-period, 9s) ease-in-out infinite; }
+  &.mx-follow { animation: mx-follow var(--mx-period, var(--mx-lead-period, 7s)) ease-in-out var(--mx-lag, .7s) infinite backwards; }
+}
+/* Never a whole plate. */
+:is(.mx-plate, :has(.mx-plate)):is(.mx-sway, .mx-bob, .mx-spin, .mx-spin-rev, .mx-sand, .mx-sweep, .mx-follow) { animation: none !important; }
+/* The settled frame: print, ?export, ?audit (data-builds-all) and reduced
+   motion. Every cut-out at rest where the plate drew it; snow and steam gone. */
+html[data-builds-all] :is(.mx-sway, .mx-bob, .mx-spin, .mx-spin-rev, .mx-sand, .mx-sweep, .mx-follow, .mx-snow i, .mx-steam i) { animation: none !important; }
+html[data-builds-all] :is(.mx-snow, .mx-steam) { display: none; }
+@media print {
+  :is(.mx-sway, .mx-bob, .mx-spin, .mx-spin-rev, .mx-sand, .mx-sweep, .mx-follow, .mx-snow i, .mx-steam i) { animation: none !important; }
+  :is(.mx-snow, .mx-steam) { display: none !important; }
+  [data-build]:is(.mx-wipe, .mx-raise, .mx-arrive, .mx-fill) { opacity: 1 !important; visibility: visible !important; clip-path: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.mx-sway, .mx-bob, .mx-spin, .mx-spin-rev, .mx-sand, .mx-sweep, .mx-follow, .mx-snow i, .mx-steam i) { animation: none !important; }
+  :is(.mx-snow, .mx-steam) { display: none; }
+  [data-build]:is(.mx-wipe, .mx-raise, .mx-arrive, .mx-fill) { transition: opacity .2s, visibility .2s; }
 }

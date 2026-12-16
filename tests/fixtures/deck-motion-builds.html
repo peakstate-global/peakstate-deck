@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<title>Click motion test deck · peakstate-deck fixtures</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="deck.css">
+<style>
+  @keyframes pulse { 50% { opacity: .5; } }
+  .dot { width: 80px; height: 80px; background: #C95A33; }
+  [data-build]:not([data-built]) { opacity: 0; }
+  [data-build] { transition: opacity .5s; }
+  [data-build].late { transition: opacity 2s 6s; }
+  [data-build][data-built].loop { animation: pulse 2s infinite; }
+  .bob { animation: pulse 2s infinite; }   /* runs from slide arrival while still hidden, like .mx-bob */
+</style>
+</head>
+<body>
+<!-- One slide per verdict ?motion gives a click build: settles in time, ends
+     after 7 s, starts a loop outside [data-ambient], starts a declared loop. A skipped slide is never presented, so it is not measured. -->
+<deck-stage design-width="1920" design-height="1080">
+  <section data-slide-id="ok" data-screen-label="Click ok"><div class="dot" data-build></div><div class="dot" data-build></div></section>
+  <section data-slide-id="late" data-screen-label="Click late"><div class="dot late" data-build></div></section>
+  <section data-slide-id="loop" data-screen-label="Click loop"><div class="dot loop" data-build></div></section>
+  <section data-slide-id="skipped" data-screen-label="Click skipped" data-deck-skip><div class="dot late" data-build></div></section>
+  <section data-slide-id="ambient" data-screen-label="Click ambient"><div data-ambient><div class="dot loop" data-build></div></div></section>
+  <section data-slide-id="bob" data-screen-label="Click bob"><div data-ambient><div class="dot" data-build></div><div class="dot" data-build><div class="dot bob"></div></div></div></section>
+</deck-stage>
+<script src="deck-stage.js"></script>
+<script src="deck-tools.js"></script>
+</body>
+</html>

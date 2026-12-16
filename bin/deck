@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
 """deck — scaffold a deck that builds and opens straight away.
 
-    bin/deck init <folder> [--theme <name|path|none>]
+    bin/deck init <folder> [--theme <name|path|none>] [--illustrated [--cap <usd>]]
+    bin/deck check-layers <deck-dir>
+    bin/deck etch <deck-dir> <art-id>
+    bin/deck etch --setup
+    bin/deck concepts <deck-dir> <spec.json>
+    bin/deck contact <deck-dir> <image-folder> [id ...]
+    bin/deck final <deck-dir> <spec.json>
+    bin/deck select-brief <deck-dir> [<outline.json> [--force]]
+    bin/deck sheet <deck-dir>
+    bin/deck provenance <deck-dir> --model <m> --spec <s> --date <d> --drew <text>
+                        --limitations <text>
     bin/deck layers <deck-dir> <flat-image> --name <stem> [--quality 1K|2K|4K]
                     [--force] [--task-log <file>] [--cap <usd>]
                     [--blink] [--blink-check <png>]
@@ -18,6 +28,8 @@ title slide fragment, which deck init writes as slides/01-title.html as is.
 
 Python standard library only. No install step. `layers` alone needs Pillow, and
 re-execs itself under the exporter's venv to get it (the layers section below).
+`etch` needs Pillow, and its models run in an etch venv that `etch --setup` builds.
+`sheet` needs node and playwright, found as the PowerPoint exporter finds them.
 """
 from __future__ import annotations
 
@@ -117,6 +129,48 @@ BUILD_HASH = hashlib.sha256(body.encode()).hexdigest()[:12]
 ROUND = sys.argv[1] if len(sys.argv) > 1 else "first-cut"
 if ROUND not in ("first-cut", "comment", "re-outline"):
     raise SystemExit("round must be first-cut, comment or re-outline")
+
+# The layer audit. A page opened from file:// cannot hash its own images, so the
+# build does it: `current` is the sha256 of every file each art/<id>/cutouts.json
+# names (keys as check-layers writes them), `expected` is art/layers-audit.json.
+# ?audit compares the two. A deck with no cut-outs and no record gets no block at all.
+import json
+def _sha(p):
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+current = {{}}
+for mpath in sorted(HERE.glob("art/*/cutouts.json")):
+    files = current[mpath.parent.name] = {{mpath.relative_to(HERE).as_posix(): _sha(mpath)}}
+    try:
+        m = json.loads(mpath.read_text())
+        entries = [m["plate"], m["clean"], *m["cutouts"]]
+    except (ValueError, KeyError, TypeError):
+        continue                      # check-layers fails this slide; the manifest hash is enough
+    for e in entries:
+        p = mpath.parent / str(e.get("file", "")) if isinstance(e, dict) else None
+        if p and p.is_file() and p.resolve().is_relative_to(mpath.parent.resolve()):
+            files[p.relative_to(HERE).as_posix()] = _sha(p)
+# Read even when no manifest is left, so a slide whose cutouts.json was deleted reads STALE.
+expected = {{}}
+try:
+    expected = json.loads((HERE / "art" / "layers-audit.json").read_text())["slides"]
+except FileNotFoundError:
+    pass
+except (ValueError, KeyError, TypeError):
+    print("warning: art/layers-audit.json is unreadable; run bin/deck check-layers", file=sys.stderr)
+# An illustrated deck needs an accountable author (the authoring snapshot).
+manifest = {{}}
+if (HERE / "deck.json").is_file():
+    try:
+        manifest = json.loads((HERE / "deck.json").read_text())
+        assert isinstance(manifest, dict)
+    except (ValueError, AssertionError):
+        raise SystemExit("deck.json is not a JSON object")
+provenance = manifest.get("mode") == "illustrated" and not (HERE / "Working" / "author.json").is_file()
+AUDIT = ""
+if current or expected or provenance:
+    data = json.dumps({{"layers": {{"expected": expected, "current": current}}, "provenance": provenance}})
+    AUDIT = '<script type="application/json" id="deck-audit">' + data.replace("</", "<\\\\/") + "</script>\\n"
+
 html = f"""<!doctype html>
 <html lang="en">
 <head>
@@ -124,7 +178,7 @@ html = f"""<!doctype html>
 <title>{{TITLE}}</title>
 <meta name="deck-build-hash" content="{{BUILD_HASH}}">
 <meta name="deck-round" content="{{ROUND}}">
-{{HEAD}}
+{{AUDIT}}{{HEAD}}
 </head>
 <body>
 <deck-stage>
@@ -175,7 +229,7 @@ folder's `fonts/`.
 """
 
 
-def init(target: Path, theme_name: str | None) -> None:
+def init(target: Path, theme_name: str | None, illustrated: bool = False, cap: float = 15.0) -> None:
     if target.exists() and any(target.iterdir()):
         sys.exit(f"{target} is not empty")
     (target / "slides").mkdir(parents=True, exist_ok=True)
@@ -229,6 +283,21 @@ def init(target: Path, theme_name: str | None) -> None:
         head += [f'<link rel="stylesheet" href="{n}">'
                  for n in theme.get("copy", []) if n.endswith(".css")]
 
+    if illustrated:
+        # deck.json, never theme.json: the exporter reads any theme.json as a custom theme.
+        (target / "deck.json").write_text(json.dumps(
+            {"mode": "illustrated", "image_cap_usd": cap,
+             "kit": (theme.get("name") or theme_dir.name) if theme_dir else None}, indent=2) + "\n")
+        # An authoring snapshot, so later commands never need to find the kit again.
+        # A kit with no prompts.json still inits; concepts and final refuse later.
+        (target / "Working").mkdir()
+        if theme_dir and (theme_dir / "prompts.json").is_file():
+            shutil.copy2(theme_dir / "prompts.json", target / "Working" / "prompts.json")
+    # author.json feeds `bin/deck provenance` (the default on every references slide), any mode.
+    if theme_dir and (theme_dir / "author.json").is_file():
+        (target / "Working").mkdir(exist_ok=True)
+        shutil.copy2(theme_dir / "author.json", target / "Working" / "author.json")
+
     (target / "slides" / "01-title.html").write_text(slide)
     (target / "build.py").write_text(
         BUILD_PY.format(title=target.name, head="\n".join(head)))
@@ -269,6 +338,7 @@ NB3_SIZES = {(1344, 756): "1K", (2720, 1530): "2K"}
 SIZE_WARN = 12 * 1024 * 1024   # per stack
 RATIOS = ("1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9")
 EXIT_REFUSED, EXIT_USAGE, EXIT_SPLIT_FAILED, EXIT_GEN_FAILED, EXIT_BLINK_FAILED = 1, 2, 3, 4, 5
+EXIT_NOT_READY = 6
 BLINK_PROMPT = ("The same character with the eyes closed, as in the middle of a blink. Change "
                 "nothing else: same pose, same framing, same size, same colours, transparent "
                 "background.")
@@ -278,9 +348,8 @@ BLINK_MAX_AREA = 0.03  # the region is under 3% of the layer
 HEAD_BAND = 0.40       # and inside the top 40% of the character's alpha box
 
 
-def data_dir() -> Path:
-    """Where the README installs the export prerequisites (the venv), as export-pptx.py."""
-    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "peakstate-deck"
+sys.path.insert(0, str(REPO / "slides"))
+from node_root import data_dir, node_root  # noqa: E402  (shared with export-pptx.py)
 
 
 def need_pillow() -> None:
@@ -755,7 +824,304 @@ def layers_main(argv: list[str]) -> None:
         sys.exit(EXIT_BLINK_FAILED if reasons else 0)
 
 
+def check_layers_main(argv: list[str]) -> None:
+    """bin/deck check-layers <deck>: exit 0 when every slide passes, 3 when any fails (SPEC S9)."""
+    need_pillow()
+    if len(argv) != 1 or argv[0].startswith("-"):
+        print(f"usage error: check-layers takes one deck folder\n\n{__doc__}", file=sys.stderr)
+        sys.exit(EXIT_USAGE)
+    deck = Path(argv[0]).expanduser().resolve()
+    sys.path.insert(0, str(REPO / "scripts"))
+    import check_layers
+    if not list((deck / "art").glob("*/cutouts.json")):
+        record = deck / "art" / "layers-audit.json"
+        if record.is_file():          # the last manifest was removed on purpose: drop its stale record
+            record.unlink()
+            print(f"{deck} has no art/<id>/cutouts.json left; cleared art/layers-audit.json", file=sys.stderr)
+            sys.exit(0)
+        print(f"{deck} has no art/<id>/cutouts.json to check", file=sys.stderr)
+        sys.exit(EXIT_REFUSED)
+    audit = check_layers.check_deck(deck)
+    print(check_layers.report(audit))
+    sys.exit(0 if audit["ok"] else EXIT_SPLIT_FAILED)
+
+
+# ── bin/deck sheet: every click state of every built slide (SPEC S9) ─────────
+# Layout of one page, in sheet pixels: a pad round the page and between rows, a
+# label band per row, then one cell per click state (arrival first). A cell is
+# the slide at 640 px wide over a strip holding each cut-out that click reveals,
+# alone on a checkerboard. tests/test_click_sheet.py reads the same numbers.
+SHEET_PAD, SHEET_LABEL, SHEET_CW, SHEET_CH, SHEET_STRIP, SHEET_GAP, SHEET_ROWS = 24, 40, 640, 360, 180, 16, 12
+
+SHEET_JS = r"""
+const [root, url, out, P] = [process.argv[2], process.argv[3], process.argv[4], JSON.parse(process.argv[5])];
+const { chromium } = require('module').createRequire(require('path').join(root, 'x.js'))('playwright');
+const fs = require('fs'), path = require('path'), { fileURLToPath } = require('url');
+
+// The wait rule: let a held (choreo) slide go, then land every finite
+// animation at its end and stop every loop at time zero, so no cell is a frame
+// from the middle of a transition.
+async function settle(page) {
+  await page.waitForFunction(() => !document.querySelector('deck-stage > section.mx-out'), null, { timeout: 5000 }).catch(() => {});
+  await page.evaluate(() => document.getAnimations().forEach((a) => {
+    if (a.effect && a.effect.getComputedTiming().endTime === Infinity) { a.pause(); a.currentTime = 0; }
+    else a.finish();
+  }));
+  // Two frames, so a frame loop that follows its driver (choreo's count) shows its end text.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+const shot = async (page) => 'data:image/png;base64,' + (await page.screenshot()).toString('base64');
+function inline(src) {
+  if (!src.startsWith('file:')) return src;
+  const f = fileURLToPath(src), ext = path.extname(f).slice(1).toLowerCase();
+  return 'data:image/' + (ext === 'jpg' ? 'jpeg' : ext === 'svg' ? 'svg+xml' : ext) + ';base64,' + fs.readFileSync(f).toString('base64');
+}
+const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+(async () => {
+  const b = await chromium.launch();
+  const page = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+  // No query string: ?export, ?audit and ?print show every build at once.
+  await page.goto(url, { waitUntil: 'load' });
+  await page.waitForFunction(() => customElements.get('deck-stage') && [...document.images].every((i) => i.complete));
+  // The nav pill, tap zones and review layer (deck-comments.js, every part class .dcx) are chrome, not slide.
+  await page.evaluate(() => {
+    const st = document.createElement('style');
+    st.textContent = '.overlay, .tapzones { display: none !important; }';
+    document.querySelector('deck-stage').shadowRoot.appendChild(st);
+    const dx = document.createElement('style');
+    dx.textContent = '.dcx { display: none !important; }';
+    document.head.appendChild(dx);
+  });
+  const slides = await page.evaluate(() => [...document.querySelectorAll('deck-stage > section')].map((s, i) => ({
+    i, label: s.getAttribute('data-screen-label') || '', built: !!s.querySelector('[data-build]'),
+    hidden: s.hasAttribute('data-hidden') || s.hasAttribute('data-hidden-src') || s.hasAttribute('data-deck-skip') })));
+  const rows = [];
+  for (const s of slides.filter((x) => x.built && !x.hidden)) {
+    await page.evaluate((i) => document.querySelector('deck-stage').goTo(i), s.i);
+    await settle(page);
+    const cells = [{ shot: await shot(page), cuts: [] }];
+    for (;;) {
+      const cuts = await page.evaluate(() => {
+        const st = document.querySelector('deck-stage'), p = st.peek(1);
+        if (p.kind !== 'reveal') return null;
+        st.next();
+        return p.els.flatMap((el) => (el.matches('img') ? [el] : [...el.querySelectorAll('img')])).map((im) => im.currentSrc || im.src);
+      });
+      if (!cuts) break;
+      await settle(page);
+      cells.push({ shot: await shot(page), cuts: cuts.map(inline) });
+    }
+    // The engine numbers data-screen-label already ("02 Title").
+    rows.push({ label: (s.label || String(s.i + 1).padStart(2, '0')) + '  (' + (cells.length - 1) + ' click' + (cells.length > 2 ? 's' : '') + ')', cells });
+    console.log('slide ' + String(s.i + 1).padStart(2, '0') + ' [' + s.label + ']: ' + (cells.length - 1) + ' click(s)');
+  }
+  const rowH = P.label + P.ch + 8 + P.strip + P.pad;
+  for (let n = 0; n * P.rows < rows.length; n++) {
+    const part = rows.slice(n * P.rows, (n + 1) * P.rows);
+    const most = Math.max(...part.map((r) => r.cells.length));
+    const W = 2 * P.pad + most * P.cw + (most - 1) * P.gap, H = P.pad + part.length * rowH;
+    let html = '<!doctype html><style>body{margin:0;background:#fff;font:600 20px/40px system-ui,sans-serif;color:#222}' +
+      'div,img{position:absolute;box-sizing:border-box}.strip{display:flex;gap:8px;overflow:hidden}' +
+      '.strip img{position:static;height:' + P.strip + 'px;min-width:0;object-fit:contain;' +
+      'background:repeating-conic-gradient(#ccc 0 25%,#fff 0 50%) 0 0/16px 16px}</style>';
+    part.forEach((r, ri) => {
+      const top = P.pad + ri * rowH;
+      html += '<div style="left:' + P.pad + 'px;top:' + top + 'px;height:' + P.label + 'px;white-space:nowrap">' + esc(r.label) + '</div>';
+      r.cells.forEach((c, ci) => {
+        const left = P.pad + ci * (P.cw + P.gap);
+        html += '<img src="' + c.shot + '" style="left:' + left + 'px;top:' + (top + P.label) + 'px;width:' + P.cw + 'px;height:' + P.ch + 'px">';
+        html += '<div class="strip" style="left:' + left + 'px;top:' + (top + P.label + P.ch + 8) + 'px;width:' + P.cw + 'px;height:' + P.strip + 'px">' +
+          c.cuts.map((u) => '<img src="' + esc(u) + '">').join('') + '</div>';
+      });
+    });
+    const sheet = await b.newPage({ viewport: { width: W, height: H } });
+    await sheet.setContent(html, { waitUntil: 'load' });
+    await sheet.screenshot({ path: path.join(out, 'click-sheet-' + (n + 1) + '.png') });
+    await sheet.close();
+  }
+  await b.close();
+})().catch((e) => { console.error(e && e.stack || e); process.exit(1); });
+"""
+
+
+def sheet_main(argv: list[str]) -> None:
+    """bin/deck sheet <deck>: Working/click-sheet-<n>.png, at most 12 built slides a page.
+    Exit 0 written; 1 nothing written (no index.html, no playwright, no built slide); 2 usage."""
+    if len(argv) != 1 or argv[0].startswith("-"):
+        print(f"usage error: sheet takes one deck folder\n\n{__doc__}", file=sys.stderr)
+        sys.exit(EXIT_USAGE)
+    deck = Path(argv[0]).expanduser().resolve()
+    work = deck / "Working"
+    for old in work.glob("click-sheet-*.png"):      # first: a refused or failed run leaves no stale page
+        old.unlink()
+    index = deck / "index.html"
+    if not index.is_file():
+        print(f"{deck} has no index.html; run python3 build.py there first", file=sys.stderr)
+        sys.exit(EXIT_REFUSED)
+    root = node_root()
+    if not (root / "node_modules" / "playwright").exists():
+        print(f"playwright is not installed for node under {root}. Looked in DECK_NODE_ROOT, then "
+              f"{data_dir() / 'node'}, then /tmp. Install the PowerPoint export prerequisites as the "
+              "README says, or set DECK_NODE_ROOT to a folder that has it.", file=sys.stderr)
+        sys.exit(EXIT_REFUSED)
+    layout = {"pad": SHEET_PAD, "label": SHEET_LABEL, "cw": SHEET_CW, "ch": SHEET_CH,
+              "strip": SHEET_STRIP, "gap": SHEET_GAP, "rows": SHEET_ROWS}
+    with tempfile.TemporaryDirectory() as t:
+        js = Path(t) / "sheet.js"
+        js.write_text(SHEET_JS, encoding="utf-8")
+        try:
+            r = subprocess.run(["node", str(js), str(root), index.as_uri(), t, json.dumps(layout)],
+                               capture_output=True, text=True)
+        except FileNotFoundError:
+            print("node is not on PATH; the sheet drives the deck through playwright", file=sys.stderr)
+            sys.exit(EXIT_REFUSED)
+        print(r.stdout, end="")
+        if r.returncode:
+            print(f"the sheet run failed:\n{r.stderr[-1200:]}", file=sys.stderr)
+            sys.exit(EXIT_REFUSED)
+        pages = sorted(Path(t).glob("click-sheet-*.png"), key=lambda q: int(q.stem.rsplit("-", 1)[1]))
+        if not pages:
+            print("no presented slide has a click build; nothing written", file=sys.stderr)
+            sys.exit(EXIT_REFUSED)
+        work.mkdir(exist_ok=True)
+        for q in pages:
+            shutil.move(str(q), str(work / q.name))
+            print(f"wrote Working/{q.name}")
+
+
+def etch_main(argv: list[str]) -> None:
+    """bin/deck etch <deck> <id> | --setup (SPEC S7). Only --setup touches the network."""
+    sys.path.insert(0, str(REPO / "scripts"))
+    import etch_models
+    if argv == ["--setup"]:
+        etch_models.setup(data_dir())
+        return
+    if len(argv) != 2 or argv[0].startswith("-"):
+        print(f"usage error: etch takes a deck folder and an art id, or --setup\n\n{__doc__}", file=sys.stderr)
+        sys.exit(EXIT_USAGE)
+    need_pillow()
+    import check_layers
+    import etch
+    import spend_ledger
+    deck, slide = Path(argv[0]).expanduser().resolve(), argv[1]
+    if not (deck / "art" / slide).is_dir():
+        print(f"no art/{slide}/ in {deck}", file=sys.stderr)
+        sys.exit(EXIT_REFUSED)
+    editor = None
+    try:
+        manifest = spend_ledger.load_manifest(deck)
+        if manifest and manifest.get("mode") == "illustrated":
+            editor = etch.gen_editor(deck, gen_image_dir() / "generate.py", deck / "art" / "tasks.jsonl",
+                                     float(manifest["image_cap_usd"]))
+        result = etch.etch(deck, slide, etch.model_backend(data_dir()), editor)
+    except etch.EtchError as e:
+        print(f"etch: {e}", file=sys.stderr)
+        sys.exit(EXIT_REFUSED)
+    print(f"Wrote art/{slide}/clean.png, {len(result['cutouts'])} cut-out(s) and cutouts.json.", file=sys.stderr)
+    print(etch.CAUTION.format(clean=f"art/{slide}/clean.png"), file=sys.stderr)
+    print(etch.markup(slide, result))
+    audit = check_layers.check_deck(deck)
+    print(check_layers.report(audit), file=sys.stderr)
+    sys.exit(0 if audit["ok"] else EXIT_SPLIT_FAILED)
+
+
+def concepts_main(cmd: str, argv: list[str]) -> None:
+    """bin/deck concepts|final <deck> <spec.json>, bin/deck contact <deck> <folder> [ids] (SPEC S5)."""
+    if len(argv) < 2 or (cmd != "contact" and len(argv) != 2) or any(a.startswith("-") for a in argv):
+        print(f"usage error: {cmd} takes a deck folder and a "
+              f"{'folder, then ids' if cmd == 'contact' else 'spec.json'}\n\n{__doc__}", file=sys.stderr)
+        sys.exit(EXIT_USAGE)
+    sys.path.insert(0, str(REPO / "scripts"))
+    need_pillow()
+    import concepts
+    import spend_ledger
+    deck = Path(argv[0]).expanduser().resolve()
+    try:
+        spend_ledger.require_illustrated(deck)
+        if cmd == "contact":
+            for p in concepts.contact(deck, Path(argv[1]).expanduser(), argv[2:] or None):
+                print(f"wrote {p.relative_to(deck)}")
+            return
+        drawn, cached, failed = concepts.run(deck, Path(argv[1]).expanduser(), cmd, gen_image_dir() / "generate.py")
+    except (concepts.ConceptError, spend_ledger.LedgerError) as e:
+        print(f"{cmd}: {e}", file=sys.stderr)
+        sys.exit(EXIT_REFUSED)
+    print(f"drawn {len(drawn)}, cached {len(cached)}, failed {len(failed)}")
+    for f in failed:
+        print(f"FAILED {f}", file=sys.stderr)
+    sys.exit(EXIT_GEN_FAILED if failed else 0)
+
+
+def select_brief_main(argv: list[str]) -> None:
+    """bin/deck select-brief <deck> [<outline.json> [--force]] (SPEC S6). No outline: render the
+    existing Working/select-brief.md. Exit 0 ready, 1 refused, 2 usage, 6 written but not ready."""
+    force = "--force" in argv
+    args = [a for a in argv if a != "--force"]
+    if not 1 <= len(args) <= 2 or any(a.startswith("-") for a in args) or (force and len(args) != 2):
+        print(f"usage error: select-brief takes a deck folder and an outline.json\n\n{__doc__}", file=sys.stderr)
+        sys.exit(EXIT_USAGE)
+    sys.path.insert(0, str(REPO / "scripts"))
+    if len(args) == 2:
+        need_pillow()  # thumbnails only; a render-only run needs no Pillow
+    import select_brief
+    import spend_ledger
+    deck = Path(args[0]).expanduser().resolve()
+    try:
+        spend_ledger.require_illustrated(deck)
+        if len(args) == 2:
+            select_brief.write(deck, Path(args[1]).expanduser(), force)
+        ready, msgs = select_brief.render(deck)
+    except (select_brief.BriefError, spend_ledger.LedgerError) as e:
+        print(f"select-brief: {e}", file=sys.stderr)
+        sys.exit(EXIT_REFUSED)
+    print("\n".join(msgs))
+    sys.exit(0 if ready else EXIT_NOT_READY)
+
+
+def provenance_main(argv: list[str]) -> None:
+    """bin/deck provenance <deck> --model .. --spec .. --date .. --drew .. --limitations ..
+    Prints the <dl class="prov"> block from Working/author.json. Exit 0, 1 no author.json, 2 usage."""
+    keys = ("model", "spec", "date", "drew", "limitations")
+    vals, rest = {}, list(argv)
+    for k in keys:
+        if f"--{k}" in rest:
+            i = rest.index(f"--{k}")
+            if i + 1 >= len(rest):
+                break
+            vals[k] = rest[i + 1]
+            del rest[i:i + 2]
+    if len(rest) != 1 or len(vals) != len(keys) or rest[0].startswith("-"):
+        print(f"usage error: provenance takes a deck folder and all of --{' --'.join(keys)}\n\n{__doc__}", file=sys.stderr)
+        sys.exit(EXIT_USAGE)
+    sys.path.insert(0, str(REPO / "scripts"))
+    import provenance
+    try:
+        author = provenance.load_author(Path(rest[0]).expanduser().resolve())
+    except provenance.ProvenanceError as e:
+        print(f"provenance: {e}", file=sys.stderr)
+        sys.exit(EXIT_REFUSED)
+    try:
+        print(provenance.block(author, vals["model"], vals["spec"], vals["date"], vals["drew"],
+                               vals["limitations"]))
+    except provenance.ProvenanceError as e:
+        print(f"provenance: {e}", file=sys.stderr)
+        sys.exit(EXIT_REFUSED)
+
+
 def main(argv: list[str]) -> None:
+    if len(argv) >= 1 and argv[0] == "select-brief":
+        return select_brief_main(argv[1:])
+    if len(argv) >= 1 and argv[0] in ("concepts", "contact", "final"):
+        return concepts_main(argv[0], argv[1:])
+    if len(argv) >= 1 and argv[0] == "check-layers":
+        return check_layers_main(argv[1:])
+    if len(argv) >= 1 and argv[0] == "etch":
+        return etch_main(argv[1:])
+    if len(argv) >= 1 and argv[0] == "provenance":
+        return provenance_main(argv[1:])
+    if len(argv) >= 1 and argv[0] == "sheet":
+        return sheet_main(argv[1:])
     if len(argv) >= 1 and argv[0] == "layers":
         return layers_main(argv[1:])
     if len(argv) < 2 or argv[0] != "init":
@@ -767,7 +1133,20 @@ def main(argv: list[str]) -> None:
             print("usage error: --theme needs a value (name, path or none)", file=sys.stderr)
             sys.exit(2)
         theme = argv[i + 1]
-    init(Path(argv[1]).expanduser().resolve(), theme)
+    cap = 15.0
+    if "--cap" in argv:
+        i = argv.index("--cap")
+        try:
+            cap = float(argv[i + 1])
+            if not math.isfinite(cap) or cap <= 0:
+                raise ValueError
+        except (IndexError, ValueError):
+            print("usage error: --cap needs a positive number of US dollars", file=sys.stderr)
+            sys.exit(2)
+        if "--illustrated" not in argv:
+            print("usage error: --cap needs --illustrated", file=sys.stderr)
+            sys.exit(2)
+    init(Path(argv[1]).expanduser().resolve(), theme, "--illustrated" in argv, cap)
 
 
 if __name__ == "__main__":

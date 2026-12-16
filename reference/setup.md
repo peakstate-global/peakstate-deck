@@ -304,6 +304,11 @@ i) Copy the picked kit to `<config>/themes/<name>/`. If that name was taken and 
      and `## Illustrations` from Step 5. Keep a section short when the source said little.
    - `rules.md` holds the house rules beyond the look: the tone in three words, any words to use
      or avoid. One line is enough to start.
+    Write `<config>/themes/<name>/author.json` too (ask the user for the author's name). Without
+    it every illustrated deck reports `PROVENANCE`. Its exact shape, as `scripts/provenance.py`
+    reads it, with both values non-empty text: `{"author": "A. Writer", "attribution_lead":
+    "Concepts, arc, and stories written by A. Writer."}`. `bin/deck init` copies it into each
+    new deck's `Working/`.
 ii) Set it active. Write `<config>/config.json` as `{"active": "<name>"}`, keeping any other keys.
 iii) Scaffold the sample deck, `<config>/sample-<name>/` (delete an older one first):
 
@@ -354,6 +359,24 @@ v) Check `index.html?audit` reports all five slides clean, then ask the user to 
    sample. Apply the comments to the kit, not to the sample.
 vi) Delete `<tmp>`.
 
+## Illustrated decks: the kit's prompts and author
+
+A deck made with `bin/deck init <folder> --illustrated [--cap <usd>]` (default cap US$15) copies
+two optional kit files into `<deck>/Working/` as an authoring snapshot. A kit that lacks them
+still makes the deck. Illustrated commands that need `prompts.json` refuse until it exists.
+
+`prompts.json` holds the house image style. `{CHARACTER:<name>}` in a concept prompt is replaced
+by that character's string. `reference/prompts.example.json` is a neutral starting point.
+
+`author.json` names the author for the provenance block:
+
+```json
+{
+  "author": "A. Writer",
+  "attribution_lead": "Concepts, arc, and stories written by A. Writer."
+}
+```
+
 ## Several kits
 
 - Every run adds a kit under `<config>/themes/`. `ls <config>/themes` lists them.
@@ -363,3 +386,40 @@ vi) Delete `<tmp>`.
   clean default.
 - A deck carries its kit's `theme.json`, so switching the active kit never changes a deck
   already made.
+
+### Concepts, contact sheets and final art
+
+All three need an illustrated deck and `Working/prompts.json`.
+
+- `bin/deck concepts <deck> <spec.json>`: a JSON list of `{"id", "prompt"}`. Draws 1K concepts to
+  `Working/concepts/<id>.png`, four calls at a time. `{CHARACTER:<name>}` in a prompt becomes that
+  entry of `prompts.json`.
+- `bin/deck contact <deck> <folder> [ids]`: contact sheets in `Working/contact-<n>.png`, three
+  columns of 640x360 with the id over each image, at most 15 images a sheet. A relative folder is
+  read from inside the deck.
+- `bin/deck final <deck> <spec.json>`: rows are `{"id", "extra"?}` (a 2K redraw of the concept with
+  the slide text removed) or `{"id", "fresh": true, "prompt"}`. Writes `Working/final/<id>.png`
+  (2720x1530), `art/<id>/plate.png` (1920x1080, the only resize) and `art/<id>.webp`.
+
+Each output has a `<id>.json` sidecar holding a hash of the whole prompt, model, quality and
+reference image. A re-run skips an output only when the hash matches and the image decodes, so a
+changed prompt, style or concept redraws. Every call is reserved on `art/tasks.jsonl` first, and a
+run that could pass the cap stops before any call.
+
+### The selection brief
+
+`bin/deck select-brief <deck> <outline.json>` asks, per outline step, which concepts go on to final
+art. The outline is a JSON list of `{"step", "kind", "question", "options": [{"label", "ids"}]}`,
+where `kind` is `sequence`, `one` (One slide) or `set`, and `ids` name images in
+`Working/concepts/`.
+
+- It writes `Working/select-brief.md`: one `## Qn` per step with its kind, letter options `a) b) c)`,
+  and a gallery of the step's concepts, captioned by concept id, as JPEG data URIs.
+- The verdict, each answer and each crux are `TODO(crux)` placeholders. Fill them in the markdown,
+  then run `bin/deck select-brief <deck>` (no outline) to render it again. An existing markdown is
+  kept unless `--force` is given.
+- With the peakstate-brief companion skill installed (`DECK_PEAKSTATE_BRIEF` names its folder, else
+  the installed skill), it renders `Working/select-brief.html` and runs that skill's `brief-lint.py`.
+  Without it, it says so and leaves the markdown.
+- It prints `ready` and exits 0 only when the lint is clean and no placeholder is left. Otherwise it
+  exits 6 and says why. A brief over 25 MB prints a warning naming its largest questions.

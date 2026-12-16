@@ -213,6 +213,12 @@ asked. Then all four labels appear, and the references page footer reads
 slide replaces which, which is deck-internal bookkeeping the audience did not
 ask for.
 
+**Two reference columns, block underneath (the default for an illustrated deck).** `.refgrid` holds
+two `ol.apa` lists, the second with `style="--ref-from:<count of the first>"` so the numbering
+continues, and the `<dl class="prov">` block sits small under the right-hand list. The block is
+made by `bin/deck provenance` from the deck's `Working/author.json`; the fixture
+`tests/fixtures/deck-refs-prov.html` shows it, and `tests/specs/provenance.spec.mjs` measures it.
+
 **Attribution links what it names.** The skills used, where they have a public
 URL; the sidecar, **relatively** (`deck-name.html.sourced`), so the pair
 survives being moved or sent on. Never an absolute local path — it breaks for
@@ -301,6 +307,234 @@ inline `transform-origin` on `.deck-figure` moves the pivot to the character's
 feet. Like the drift, they run on the slide on screen only and stop for print,
 `?export`, `?audit` and reduced motion, where the overlay is hidden.
 
+## Choreography transitions
+
+Set `transition="choreo"` on `<deck-stage>` for the illustrated-deck slide
+change. Push stays off. Going forward is an exit, then an entrance:
+
+- **The old slide leaves first.** It is held on top (`section.mx-out`) with a
+  clear background for about 0.45s. Its art blurs and fades, and its words lift
+  14px and fade, one after another. Its footer stays where it is: only the
+  source line and the slide number fade.
+- **The new slide builds in families.** Mark a part with a family class, or let
+  it take the default.
+
+| Class | Family | Default for |
+|---|---|---|
+| `mx-develop` | Art develops out of the paper: blur and a 3.5% scale settle over 1s, first | `img`, `picture`, `video`, `.deck-layers` |
+| `mx-ink` | A headline soaks in left to right (from the middle when centred), 0.12s after the art | `h1`, `h2` |
+| `mx-count` | A number runs up from zero to its own text while it rises | none |
+| `mx-stamp` | A number thumps down, overshoots a hair and settles, last | none |
+| (none) | Anything else rises 18px and fades in, after the headline | every other part |
+
+- **Footer contract.** The footer is `.slide-foot`, a direct child of the
+  section. Mark the brand mark `mx-brand` and the source line `mx-source`. The
+  brand and the footer travel to their new place (FLIP, 0.76s) when they moved,
+  for example from a title slide's large brand to a footer brand. A source line
+  that changes crossfades. A source line that stays the same does not move.
+  The slide number (`[data-slide-number]` or `[data-pptx-brand="number"]`)
+  fades out and in. A brand inside a footer that travels moves with it.
+- **Parts.** A plain `div` wrapper (element children, no text of its own) is
+  walked into, so its headline and caption move by their own families. A click
+  build (`data-build`) is never animated on arrival; inside an `mx-develop`
+  element, only the parts that are not builds develop.
+- **One owner per element.** A morph (`data-morph` across a `data-morph-link`
+  pair, or between states) runs first. Choreography leaves every element the
+  morph animated alone, and hides the outgoing half of a morph pair at once.
+  A slide with an authored exit flash (`data-exit`) keeps its flash in place
+  of the melt, and the next slide still builds in. An element with
+  `data-entry` plays its own flash and gets no family entrance.
+- **Landing.** A key, click or tap during a change lands it at once: the held
+  slide goes, and every entrance jumps to its end. The next change releases
+  everything the last one started; every animation id starts `mx-`.
+- **Back** fades the old slide out over 0.28s onto the settled slide, every
+  build shown and none replayed. **Reduced motion** gets a 0.2s crossfade and
+  the settled frame. Print, `?export` and `?audit` get no motion.
+
+Entrances fill backwards only, so the settled frame is the slide's own CSS,
+which is what print and export show. `?motion` measures the entrances: the
+longest family settles about 2s after arrival.
+
+## Cut-outs: step-builds and idle loops
+
+An illustrated slide is one scene in plate coordinates (1920x1080): the clean
+plate, then each cut-out at its `x`, `y`, `w` and `h` from `cutouts.json`,
+never resized or moved. The scene is an `mx-develop` wrapper, so a
+choreography change develops the plate and leaves every build to its click.
+
+The files are PNG, as `bin/deck etch` writes them and `bin/deck check-layers` checks them: the
+audit hashes exactly these files, so nothing converts them to WebP. (A slide's whole-picture
+art, `art/<id>.webp` from `bin/deck final`, is WebP; the cut-out layers are not.)
+
+```html
+<div class="mx-develop mx-scene" data-ambient>
+  <img class="mx-plate" src="art/<id>/clean.png" alt="">
+  <img class="mx-cut mx-arrive" data-build src="art/<id>/<name>.png" alt=""
+       style="left:812px; top:430px; width:240px; height:310px">
+  <img class="mx-cut mx-sway" src="art/<id>/sign.png" alt=""
+       style="left:1290px; top:164px; width:382px; height:201px; --mx-pivot:191px 5px">
+</div>
+```
+
+**Step-builds.** A cut-out with `data-build` is fully invisible before its
+click: `opacity: 0` and `visibility: hidden`, so no faded ghost and no hit
+area. Pick one entrance:
+
+| Class | Entrance | Suits |
+|---|---|---|
+| `mx-wipe` | Wipes in left to right with a 14px rise (0.9s) | A curve, a line, a path |
+| `mx-raise` | Comes up 46px out of what is behind it, tipped 1.5deg (0.55s) | A placard raised in a crowd |
+| `mx-arrive` | Settles 10px down into place from 96% (0.6s) | People or a camp arriving |
+| `mx-fill` | Fills up from its bottom edge (0.85s) | A bar, a stack, a level |
+
+**Idle loops.** Each runs only inside `[data-ambient]` (so `?motion` counts
+it as ambient) and only on the slide on screen. Put the loop on the one part
+that moves. A loop never moves a plate: one on an `.mx-plate`, or on anything
+that holds one, is switched off, because a moving plate reads as blur.
+Entrances own `transform`, `clip-path` and `opacity`; loops own the
+individual `rotate`, `translate` and `scale` properties, so one cut-out can
+take both. On a cut-out with both, the loop's pivot wins, and the entrance
+turns about it too.
+
+| Class | Loop | Knobs |
+|---|---|---|
+| `mx-sway` | Rotates 0.35deg each way every 6s | `--mx-pivot` (top centre), `--mx-period` |
+| `mx-bob` | Rocks 0.18deg and dips 3px every 7.5s | `--mx-pivot` (50% 80%), `--mx-period` |
+| `mx-spin` | One turn every 24s. Flat objects only | `--mx-pivot` (centre), `--mx-period` |
+| `mx-spin-rev` | The same, the other way, for the meshing cog | as `mx-spin` |
+| `mx-sand` | A 3px stream of grains runs down every 0.5s | set its `height` |
+| `mx-snow` | Flakes fall the slide's height; each `<i>` sets `left`, `--s`, `--d`, `--w` | per flake |
+| `mx-steam` | Three wisps (`<i></i>` x3) rise and fade every 4.2s | position the box |
+| `mx-sweep` | A beam turns through you every 9s, eased, dimming on the far side | `--mx-pivot` (the lamp), `--mx-period` |
+| `mx-follow` | Rotates 1deg each way every 7s, `--mx-lag` (0.7s) behind its lead | `--mx-lag`, `--mx-pivot`, `--mx-period` |
+
+- **Spin is for flat objects only:** a cog face on, a clock hand (`--mx-period:
+  60s`). A drawn 3D object turned by a 2D transform reads as a cut-out.
+  Meshing cogs alternate `mx-spin` and `mx-spin-rev`, each period set from its
+  tooth count.
+- **Follow** goes inside its lead (a cut-out with `mx-sway` or `mx-bob`) and
+  takes the lead's period (its default, or the `--mx-period` set on it), so it
+  answers the same swing a beat later.
+- **Settled frame.** Print, `?export`, `?audit` and reduced motion stop every
+  loop with each cut-out at rest where the plate drew it, every build shown
+  (print, `?export`, `?audit`), and snow and steam hidden.
+
+### `etch.json` and `bin/deck etch`
+
+`bin/deck etch <deck> <id>` turns a plate and your prompts into a clean plate and one deep-etched
+cut-out per moving object. It then runs `check-layers` and prints the markup. Write
+`art/<id>/etch.json` first:
+
+```json
+{"plate": "plate.png",
+ "cutouts": [
+   {"name": "sign",   "prompt": {"box": [1170, 290, 1530, 440]}},
+   {"name": "hand",   "prompt": {"point": [812, 540]}},
+   {"name": "figure", "prompt": {"layer": "figure-split.png"}, "model": "birefnet"}],
+ "fill": [
+   {"region": "sign",   "with": "paper"},
+   {"region": "hand",   "with": {"layer": "split-background.png"}},
+   {"region": "figure", "with": {"mask_edit": "Remove the figure and fill with plain paper. Add nothing."}}]}
+```
+
+- **Plate.** Exactly 1920x1080. Any other size is refused: make the plate with `bin/deck final`. The etch never resizes.
+- **Prompts.** `box` is `[x0, y0, x1, y1]` in plate pixels; leave a few pixels of room round the object, because
+  `check-layers` fails any opaque pixel within 2 px of the box edge. `point` is one pixel inside one small, compact
+  object. `layer` is a Nano Banana 3 split layer: only its opaque box is used (plus 6 px of margin), never its pixels.
+  Every cut-out takes the plate's own pixels inside the model's mask.
+- **Models.** Default per prompt: `box` and `point` use SAM 2.1 large; `layer` uses BiRefNet. `"model": "sam2"` or
+  `"birefnet"` overrides. A box round something that stands apart from other drawn structure works. A box round people
+  standing on a block cuts the block too. A point cuts one connected object only. BiRefNet suits a subject on clear
+  paper or open space and takes whatever touches it (the sea, a beam). A crowd drawn on steps is not cut well by either.
+- **Fill, never guessed.** Every cut-out needs a `fill` entry. `"paper"` samples the plate's own paper colour and grain.
+  `{"layer": file}` pastes a split's background (it must be opaque where the object was). `{"mask_edit": prompt}` asks
+  Nano Banana 3 to fill the hole at 1920x1080, about US$0.05, reserved on `art/tasks.jsonl` against the deck's cap; the
+  result is pasted only inside the cut-out's exact alpha.
+- **Output** in `art/<id>/`: `clean.png`, one `<name>.png` per cut-out (alpha hard, cropped to the alpha box plus 4 px of
+  transparent padding, less at the plate's edge), and `cutouts.json` with `prompt_box`. Parts closer than 14 px merge and
+  a part under 0.5% of the largest is dropped before the cut-out is written.
+- **Printed markup**: the `mx-scene` block of the next section, one `<img class="mx-cut">` per cut-out at its manifest
+  position. Add `data-build` and an entrance or loop class to each. Look at `clean.png` before you use it: a generated
+  background can carry made-up text, and the checks cannot see ink left on the clean plate.
+- **Exit codes.** 0 when `check-layers` passes; 3 when it fails; 1 on a refusal (named reason on stderr).
+
+**One-time setup.** `bin/deck etch --setup` builds the etch venv (`$XDG_DATA_HOME/peakstate-deck/etch-venv`, PyTorch,
+about 1 GB) and downloads the pinned checkpoints into `.../models/` (about 1.3 GB, each file's sha256 verified). Run it
+again any time: it downloads only what is missing or wrong. It is the only etch step that uses the network. BiRefNet needs
+about 10 GB of GPU memory on Apple silicon; below 16 GB of RAM it runs on the CPU (about 9 s per cut-out).
+`DECK_ETCH_DEVICE=cpu` forces the CPU.
+
+### `cutouts.json` and `bin/deck check-layers`
+
+`bin/deck etch` writes `art/<id>/cutouts.json` beside `clean.png` and one PNG per cut-out:
+
+```json
+{"plate": {"file": "plate.png", "sha256": "...", "w": 1920, "h": 1080},
+ "clean": {"file": "clean.png", "sha256": "..."},
+ "cutouts": [{"name": "sign", "x": 590, "y": 290, "w": 312, "h": 312,
+              "file": "sign.png", "sha256": "...", "prompt_box": [594, 294, 906, 606]}]}
+```
+
+`x`, `y`, `w`, `h` place the cut-out on the 1920x1080 plate. `prompt_box` is the box prompt
+(optional for a point or layer prompt). Cut-out alpha is hard: one bit, no soft ramp.
+
+`bin/deck check-layers <deck>` reads every `art/<id>/cutouts.json`, prints PASS or FAIL per
+slide with the cut-out and the box in plate pixels, and writes `art/layers-audit.json` (the
+sha256 of every file it checked). Exit 0 when every slide passes, 3 when any fails, 1 when the
+deck has no `cutouts.json` and no record. When the last `cutouts.json` was removed on purpose, the run deletes
+`art/layers-audit.json`, says so, and exits 0, so `?audit` stops reporting `LAYER STALE`. It needs Pillow and runs under the exporter venv.
+
+- **Composite.** Each cut-out is pasted over `clean.png` in manifest order and compared with the
+  plate in 16x16 blocks. A block whose mean difference is over 3 levels of 255 fails.
+- **Island.** On the full-canvas alpha (threshold 128), parts closer than 14 px merge, and a
+  cluster under 0.5% of the largest fails. With a `prompt_box`, opaque pixels within 2 px of the
+  box edge or past it fail (a box side on the canvas border is exempt).
+- **A changed file fails.** A file whose sha256 differs from the manifest is named.
+- **Size.** It warns when `art/` totals over 60 MB (an estimate).
+- **What a pass does not say.** It cannot see ink left on the clean plate, and a point prompt
+  that cuts one person of a crowd passes. A pass is not "the cut is correct".
+
+### `?audit` and the layer record
+
+A page opened from `file://` cannot hash its own images, so `build.py` does it. It inlines a
+`<script id="deck-audit">` block holding two maps: `expected` (the `slides` of
+`art/layers-audit.json`) and `current` (the sha256 of each `art/<id>/cutouts.json` and every file
+it names, hashed at build time, keyed as check-layers keys them). `?audit` compares the two and
+adds lines to its report, each counted as a problem:
+
+- **`LAYER FAIL <id>`**: check-layers failed that slide; its reasons follow.
+- **`LAYER STALE <id>`**: a file changed, appeared or went missing since check-layers ran, or the
+  slide has no record. Run `bin/deck check-layers`, then `build.py` again.
+- **`PROVENANCE`**: `deck.json` says illustrated and there is no `Working/author.json`, so the
+  deck has no accountable person.
+
+A deck with no `cutouts.json` and no illustrated `deck.json` gets no block, and its report is
+unchanged. `build.py` is copied into each deck by `bin/deck init`, so **a deck made before this
+check has the old build and no layer lines**: copy `build.py` from a freshly inited deck (keep
+your `TITLE` and `HEAD`) to get them.
+
+### `bin/deck sheet`: every click on one page
+
+`bin/deck sheet <deck>` opens the built `index.html` (no query string, so the builds are not all
+shown at once) and writes `<deck>/Working/click-sheet-<n>.png`, at most 12 slides a page. It
+needs node and playwright, found as the PowerPoint exporter finds them (`slides/node_root.py`).
+
+- **One row per presented slide with a click build.** The row label is the slide's screen label
+  and its click count. Hidden and skipped slides get no row.
+- **One cell per click state**, arrival first, each the slide at 640 px wide. Under each cell, every
+  cut-out that click reveals (an `img` that is the build, or inside it) is shown alone on a
+  checkerboard. A build with no image (a line of text) shows in the cell only.
+- **No half-faded frame.** After arrival and after each click, the sheet waits for a held
+  choreography slide to go, calls `finish()` on every finite animation and transition, and pauses
+  every loop at time zero.
+- Exit 0 when written; 1 when nothing is written (no `index.html`, no playwright, no built slide);
+  2 on a usage error. A rerun deletes the old `click-sheet-*.png` pages first.
+
+`?motion` steps the builds too. After each slide's arrival line it prints one line per click,
+measured from that click: `click N settles Xs`, `LATE` when the click's motion ends after 7 s, and
+`LOOP` when the click starts a loop outside `[data-ambient]`. Each `LATE` or `LOOP` counts as a
+problem.
+
 ## Slides a delivery does not use
 
 Mark them in the generator rather than deleting them:
@@ -369,6 +603,10 @@ Signature matching — tag, classes and place among siblings — was built, ship
 moved headers, containers and words nobody asked to move, and morphing anything the text lays out
 around **reflows the line while it animates**, which reads as the layout tearing. Name the two or
 three things that should travel; nothing else moves.
+
+**Never morph a word only because it repeats.** Key an element only when it is the same object on
+both slides (the same stamp, the same drawing). A word that appears twice is two words, and
+joining them makes one slide's text fly across to a place it does not belong.
 
 | Attribute | Does |
 |---|---|
