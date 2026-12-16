@@ -447,10 +447,12 @@
     if (ad) {
       var A = JSON.parse(ad.textContent), L = A.layers || {};
       var exp = L.expected || {}, cur = L.current || {};
-      Object.keys(cur).sort().forEach(function (id) {
+      // Union of both maps: a slide whose cutouts.json was deleted is only in `expected`.
+      var ids = Object.keys(exp).concat(Object.keys(cur).filter(function (id) { return !(id in exp); }));
+      ids.sort().forEach(function (id) {
         var rec = exp[id];
         if (!rec) { bad++; out.push('   ! LAYER STALE ' + id + ': no check-layers record; run bin/deck check-layers'); return; }
-        var was = rec.files || {}, now = cur[id], changed = [];
+        var was = rec.files || {}, now = cur[id] || {}, changed = [];
         // A failing check can stop before it hashes every file, so a file the
         // record never saw is not news on a failing record.
         Object.keys(now).forEach(function (f) { if (now[f] !== was[f] && (rec.ok || f in was)) changed.push(f); });

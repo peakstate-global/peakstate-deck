@@ -10,7 +10,7 @@
 import { test, expect } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdtempSync, readFileSync, writeFileSync, appendFileSync, mkdirSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -71,6 +71,25 @@ test('cut-outs with no check-layers record are LAYER STALE', async ({ page }) =>
   const out = await report(page, dir);
   expect(out).toMatch(/LAYER STALE 01-clean: no check-layers record/);
   expect(out).toContain('1 PROBLEM(S)');
+});
+
+test('a slide whose cutouts.json is deleted after the check is LAYER STALE', async ({ page }) => {
+  const dir = deck(['01-clean']);
+  audit(dir, ['01-clean']);
+  rmSync(join(dir, 'art', '01-clean', 'cutouts.json'));
+  const out = await report(page, dir);
+  expect(out).toMatch(/LAYER STALE 01-clean: art\/01-clean\/cutouts\.json/);
+  expect(out).toContain('1 PROBLEM(S)');
+});
+
+test('a slide in the record and a slide not in it are both checked', async ({ page }) => {
+  const dir = deck(['01-clean', '04-moved']);
+  audit(dir, ['01-clean']);
+  rmSync(join(dir, 'art', '01-clean', 'cutouts.json'));
+  const out = await report(page, dir);
+  expect(out).toMatch(/LAYER STALE 01-clean: art\/01-clean\/cutouts\.json/);
+  expect(out).toMatch(/LAYER STALE 04-moved: no check-layers record/);
+  expect(out).toContain('2 PROBLEM(S)');
 });
 
 test('a failing record is LAYER FAIL with its reason, and counts as a problem', async ({ page }) => {
