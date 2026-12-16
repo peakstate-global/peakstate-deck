@@ -409,6 +409,51 @@ turns about it too.
   loop with each cut-out at rest where the plate drew it, every build shown
   (print, `?export`, `?audit`), and snow and steam hidden.
 
+### `etch.json` and `bin/deck etch`
+
+`bin/deck etch <deck> <id>` turns a plate and your prompts into a clean plate and one deep-etched
+cut-out per moving object. It then runs `check-layers` and prints the markup. Write
+`art/<id>/etch.json` first:
+
+```json
+{"plate": "plate.png",
+ "cutouts": [
+   {"name": "sign",   "prompt": {"box": [1170, 290, 1530, 440]}},
+   {"name": "hand",   "prompt": {"point": [812, 540]}},
+   {"name": "figure", "prompt": {"layer": "figure-split.png"}, "model": "birefnet"}],
+ "fill": [
+   {"region": "sign",   "with": "paper"},
+   {"region": "hand",   "with": {"layer": "split-background.png"}},
+   {"region": "figure", "with": {"mask_edit": "Remove the figure and fill with plain paper. Add nothing."}}]}
+```
+
+- **Plate.** Exactly 1920x1080. Any other size is refused: make the plate with `bin/deck final`. The etch never resizes.
+- **Prompts.** `box` is `[x0, y0, x1, y1]` in plate pixels; leave a few pixels of room round the object, because
+  `check-layers` fails any opaque pixel within 2 px of the box edge. `point` is one pixel inside one small, compact
+  object. `layer` is a Nano Banana 3 split layer: only its opaque box is used (plus 6 px of margin), never its pixels.
+  Every cut-out takes the plate's own pixels inside the model's mask.
+- **Models.** Default per prompt: `box` and `point` use SAM 2.1 large; `layer` uses BiRefNet. `"model": "sam2"` or
+  `"birefnet"` overrides. A box round something that stands apart from other drawn structure works. A box round people
+  standing on a block cuts the block too. A point cuts one connected object only. BiRefNet suits a subject on clear
+  paper or open space and takes whatever touches it (the sea, a beam). A crowd drawn on steps is not cut well by either.
+- **Fill, never guessed.** Every cut-out needs a `fill` entry. `"paper"` samples the plate's own paper colour and grain.
+  `{"layer": file}` pastes a split's background (it must be opaque where the object was). `{"mask_edit": prompt}` asks
+  Nano Banana 3 to fill the hole at 1920x1080, about US$0.05, reserved on `art/tasks.jsonl` against the deck's cap; the
+  result is pasted only inside the cut-out's exact alpha.
+- **Output** in `art/<id>/`: `clean.png`, one `<name>.png` per cut-out (alpha hard, cropped to the alpha box plus 4 px of
+  transparent padding, less at the plate's edge), and `cutouts.json` with `prompt_box`. Parts closer than 14 px merge and
+  a part under 0.5% of the largest is dropped before the cut-out is written.
+- **Printed markup**: the `mx-scene` block of the next section, one `<img class="mx-cut">` per cut-out at its manifest
+  position. Add `data-build` and an entrance or loop class to each. Look at `clean.png` before you use it: a generated
+  background can carry made-up text, and the checks cannot see ink left on the clean plate.
+- **Exit codes.** 0 when `check-layers` passes; 3 when it fails; 1 on a refusal (named reason on stderr).
+
+**One-time setup.** `bin/deck etch --setup` builds the etch venv (`$XDG_DATA_HOME/peakstate-deck/etch-venv`, PyTorch,
+about 1 GB) and downloads the pinned checkpoints into `.../models/` (about 1.3 GB, each file's sha256 verified). Run it
+again any time: it downloads only what is missing or wrong. It is the only etch step that uses the network. BiRefNet needs
+about 10 GB of GPU memory on Apple silicon; below 16 GB of RAM it runs on the CPU (about 9 s per cut-out).
+`DECK_ETCH_DEVICE=cpu` forces the CPU.
+
 ### `cutouts.json` and `bin/deck check-layers`
 
 `bin/deck etch` writes `art/<id>/cutouts.json` beside `clean.png` and one PNG per cut-out:

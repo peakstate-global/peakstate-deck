@@ -3,6 +3,8 @@
 
     bin/deck init <folder> [--theme <name|path|none>] [--illustrated [--cap <usd>]]
     bin/deck check-layers <deck-dir>
+    bin/deck etch <deck-dir> <art-id>
+    bin/deck etch --setup
     bin/deck sheet <deck-dir>
     bin/deck layers <deck-dir> <flat-image> --name <stem> [--quality 1K|2K|4K]
                     [--force] [--task-log <file>] [--cap <usd>]
@@ -20,6 +22,7 @@ title slide fragment, which deck init writes as slides/01-title.html as is.
 
 Python standard library only. No install step. `layers` alone needs Pillow, and
 re-execs itself under the exporter's venv to get it (the layers section below).
+`etch` needs Pillow, and its models run in an etch venv that `etch --setup` builds.
 `sheet` needs node and playwright, found as the PowerPoint exporter finds them.
 """
 from __future__ import annotations
@@ -972,9 +975,47 @@ def sheet_main(argv: list[str]) -> None:
             print(f"wrote Working/{q.name}")
 
 
+def etch_main(argv: list[str]) -> None:
+    """bin/deck etch <deck> <id> | --setup (SPEC S7). Only --setup touches the network."""
+    sys.path.insert(0, str(REPO / "scripts"))
+    import etch_models
+    if argv == ["--setup"]:
+        etch_models.setup(data_dir())
+        return
+    if len(argv) != 2 or argv[0].startswith("-"):
+        print(f"usage error: etch takes a deck folder and an art id, or --setup\n\n{__doc__}", file=sys.stderr)
+        sys.exit(EXIT_USAGE)
+    need_pillow()
+    import check_layers
+    import etch
+    import spend_ledger
+    deck, slide = Path(argv[0]).expanduser().resolve(), argv[1]
+    if not (deck / "art" / slide).is_dir():
+        print(f"no art/{slide}/ in {deck}", file=sys.stderr)
+        sys.exit(EXIT_REFUSED)
+    editor = None
+    try:
+        manifest = spend_ledger.load_manifest(deck)
+        if manifest and manifest.get("mode") == "illustrated":
+            editor = etch.gen_editor(deck, gen_image_dir() / "generate.py", deck / "art" / "tasks.jsonl",
+                                     float(manifest["image_cap_usd"]))
+        result = etch.etch(deck, slide, etch.model_backend(data_dir()), editor)
+    except etch.EtchError as e:
+        print(f"etch: {e}", file=sys.stderr)
+        sys.exit(EXIT_REFUSED)
+    print(f"Wrote art/{slide}/clean.png, {len(result['cutouts'])} cut-out(s) and cutouts.json.", file=sys.stderr)
+    print(etch.CAUTION.format(clean=f"art/{slide}/clean.png"), file=sys.stderr)
+    print(etch.markup(slide, result))
+    audit = check_layers.check_deck(deck)
+    print(check_layers.report(audit), file=sys.stderr)
+    sys.exit(0 if audit["ok"] else EXIT_SPLIT_FAILED)
+
+
 def main(argv: list[str]) -> None:
     if len(argv) >= 1 and argv[0] == "check-layers":
         return check_layers_main(argv[1:])
+    if len(argv) >= 1 and argv[0] == "etch":
+        return etch_main(argv[1:])
     if len(argv) >= 1 and argv[0] == "sheet":
         return sheet_main(argv[1:])
     if len(argv) >= 1 and argv[0] == "layers":
