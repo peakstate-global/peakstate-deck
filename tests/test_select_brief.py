@@ -102,6 +102,23 @@ check(r.returncode == 1 and "--force" in r.stderr and "AUTHOR EDIT" in md_path.r
 r = deck_cmd("select-brief", deck, outline, "--force")
 check(r.returncode == 6 and "AUTHOR EDIT" not in md_path.read_text(), f"--force regenerates: {r.stderr[-200:]}")
 
+# --force with no renderer: stale HTML from an earlier render is removed, and the run says so
+stale = deck / "Working" / "select-brief.html"
+stale.write_text("<html>old</html>")
+r = deck_cmd("select-brief", deck, outline, "--force")
+check(r.returncode == 6 and not stale.exists() and "removed" in r.stdout,
+      f"stale HTML removed when it cannot be rendered: {r.stdout}{r.stderr[-200:]}")
+
+# render-only needs no Pillow: run under a python without it, with the venv re-exec off
+nopil = next((p for p in ("/usr/bin/python3", shutil.which("python3")) if p and subprocess.run(
+    [p, "-c", "import PIL"], capture_output=True).returncode != 0), None)
+if nopil:
+    r = subprocess.run([nopil, str(REPO / "bin" / "deck"), "select-brief", str(deck)], capture_output=True,
+                       text=True, env=dict(env, PEAKSTATE_DECK_REEXEC="1"))
+    check(r.returncode == 6 and "Pillow" not in r.stderr, f"render-only without Pillow: rc={r.returncode} {r.stderr[-300:]}")
+else:
+    print("skip: no python without Pillow, render-only Pillow check not run")
+
 # each concept image is encoded once per run (hook-a and hook-b appear in two steps)
 seen = []
 real = select_brief.encode
@@ -119,8 +136,13 @@ check(select_brief.size_warning(1000, {"Q1": 5}) is None, "no warning under the 
 skill = Path(os.environ.get("DECK_PEAKSTATE_BRIEF_REAL") or Path.home() / ".claude/skills/peakstate-brief")
 if (skill / "assets/build-brief.mjs").is_file() and shutil.which("node"):
     real_env = {"DECK_PEAKSTATE_BRIEF": str(skill)}
-    r = deck_cmd("select-brief", deck, outline, "--force", extra_env=real_env)
     html = deck / "Working" / "select-brief.html"
+    side = deck / "Working" / "select-brief.html.rounds.json"
+    r = deck_cmd("select-brief", deck, outline, "--force", extra_env=real_env)
+    # a rounds file left by an earlier placeholder build is removed, and none is written now
+    side.write_text(json.dumps({"brief-id": "select-brief-deck", "rounds": [], "note": "TODO(crux)"}))
+    r = deck_cmd("select-brief", deck, extra_env=real_env)
+    check(not side.exists(), "placeholder draft keeps no round history")
     check(html.is_file(), f"HTML rendered: {r.stdout}{r.stderr[-300:]}")
     check(r.returncode == 6 and "TODO(crux)" in r.stdout + r.stderr and "ready" in r.stdout + r.stderr,
           f"placeholders block ready: rc={r.returncode} {r.stdout}{r.stderr[-300:]}")
@@ -129,6 +151,9 @@ if (skill / "assets/build-brief.mjs").is_file() and shutil.which("node"):
     md_path.write_text(filled)
     r = deck_cmd("select-brief", deck, extra_env=real_env)
     check(r.returncode == 0 and "ready" in r.stdout, f"filled brief renders and lints clean: {r.stdout}{r.stderr[-400:]}")
+    rounds = json.loads(side.read_text())["rounds"] if side.exists() else []
+    check(len(rounds) == 1 and "TODO(crux)" not in side.read_text(), f"filled brief is round 1: {len(rounds)} rounds")
+    check("TODO(crux)" not in html.read_text(), "no struck-through placeholder in the ready HTML")
     lint = subprocess.run([sys.executable, str(skill / "assets/brief-lint.py"), str(html)], capture_output=True, text=True)
     check(lint.returncode == 0, f"brief-lint clean: {lint.stdout}")
 else:

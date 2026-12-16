@@ -1052,7 +1052,8 @@ def select_brief_main(argv: list[str]) -> None:
         print(f"usage error: select-brief takes a deck folder and an outline.json\n\n{__doc__}", file=sys.stderr)
         sys.exit(EXIT_USAGE)
     sys.path.insert(0, str(REPO / "scripts"))
-    need_pillow()
+    if len(args) == 2:
+        need_pillow()  # thumbnails only; a render-only run needs no Pillow
     import select_brief
     import spend_ledger
     deck = Path(args[0]).expanduser().resolve()

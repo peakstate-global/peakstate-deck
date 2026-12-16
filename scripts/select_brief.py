@@ -17,8 +17,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-from concepts import ID_RE
-
 KINDS = {"sequence": "Sequence", "one": "One slide", "set": "Set"}
 HOW = {
     "sequence": "Pick one option. Its concepts run as consecutive slides, in the order shown.",
@@ -36,6 +34,7 @@ class BriefError(Exception):
 
 
 def load_outline(path: Path) -> list[dict]:
+    from concepts import ID_RE  # concepts needs Pillow; a render-only run must not
     try:
         steps = json.loads(Path(path).read_text())
     except (OSError, ValueError) as e:
@@ -153,16 +152,26 @@ def render(deck: Path) -> tuple[bool, list[str]]:
     skill = brief_skill()
     builder, lint = skill / "assets" / "build-brief.mjs", skill / "assets" / "brief-lint.py"
     node = shutil.which("node")
+    html = md.with_suffix(".html")
     if not builder.is_file() or not node:
         why = "the peakstate-brief companion skill is not installed" if not builder.is_file() else "node is not installed"
         msgs.append(f"not ready: {why}, so only the markdown was written. Install it and run "
                     "bin/deck select-brief <deck> to render the HTML.")
-        return False, msgs
-    html = md.with_suffix(".html")
+        return False, msgs + _drop_stale(deck, html)
+    # A draft with placeholders is not a review round: build-brief.mjs would record it, and the
+    # filled brief would then show the TODO text struck through as round 2. Keep the history as it
+    # was before this build, minus any history a placeholder build left.
+    side = html.with_name(html.name + ".rounds.json")
+    kept = side.read_text() if side.is_file() else None
+    if kept is not None and TODO in kept:
+        side.unlink()
+        kept = None
     r = subprocess.run([node, str(builder), str(md), str(html)], capture_output=True, text=True)
+    if left:
+        side.write_text(kept) if kept is not None else side.unlink(missing_ok=True)
     if r.returncode != 0:
         msgs.append(f"not ready: build-brief.mjs failed: {(r.stderr or r.stdout).strip()[-400:]}")
-        return False, msgs
+        return False, msgs + _drop_stale(deck, html)
     msgs.append(f"wrote {html.relative_to(deck)}")
     lr = subprocess.run([sys.executable, str(lint), str(html)], capture_output=True, text=True)
     lint_out = lr.stdout.strip()
@@ -175,6 +184,14 @@ def render(deck: Path) -> tuple[bool, list[str]]:
         msgs.append(lint_out)
         msgs.append(f"ready: {html.relative_to(deck)}")
     return not left and lr.returncode == 0, msgs
+
+
+def _drop_stale(deck: Path, html: Path) -> list[str]:
+    """An HTML that was not rebuilt from the current markdown is stale: delete it and say so."""
+    if not html.is_file():
+        return []
+    html.unlink()
+    return [f"removed the stale {html.relative_to(deck)}: it did not match the markdown"]
 
 
 def _sizes(md: str) -> dict[str, int]:
