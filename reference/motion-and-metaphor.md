@@ -155,10 +155,11 @@ faded copy, and the focus pulls in during the last 0.7 s. Clip the overscanned l
 `clip-path` so `?audit` reads no overflow. A 2560 px layer holds up at 2.2x at 1920x1080, so no
 close-up needs redrawing.
 
-**A long closing glide.** The camera eases out over 2.35 s after a 0.36 s delay, then a slower
-10.8 s glide continues across six planes, each change of scale pivoting at the same point so the
-route stays continuous. Give each plane its own finish check (between 12.7 s and 14 s after
-arrival in the reference) and let the 7 second check cover everything else on the slide.
+**A closing glide inside the 7 s gate.** The camera eases out over 2.35 s after a 0.36 s delay,
+then a slower 3.9 s glide continues across six planes, each change of scale pivoting at the same
+point so the route stays continuous. The last plane ends about 6.6 s after arrival, under the
+7 s limit of `?motion`, which has no exemption. If a glide must run longer, cut planes rather
+than stretch the clock.
 
 **Counter-metric.** The thing a camera move buys is how alive the deck feels. Its counter-metric is
 the seconds of foreground motion after a slide arrives or after a click. If that number rises, the

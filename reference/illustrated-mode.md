@@ -37,8 +37,9 @@ The reference deck of 44 slides spent about US$5 to US$10 on image calls. State 
 step before running it, and total it against the cap.
 
 **Commands that need an illustrated deck** refuse otherwise and name `--illustrated`: `concepts`,
-`final`, `contact`, `select-brief` and any `etch` that uses a mask edit. They also need
-`Working/prompts.json` and refuse without it. They never print prompt text.
+`final`, `contact`, `select-brief` and any `etch` that uses a mask edit. `concepts` and `final`
+also need `Working/prompts.json` and refuse without it (`contact` and `select-brief` do not load
+it). No command prints prompt text.
 
 ### Concepts and final art
 
@@ -146,11 +147,14 @@ All of these, before handing the deck over:
 
 ## The provenance block is the default
 
-Every deck with a references slide carries the four-label block, set small under the reference
-list, with the references filling both columns (`.refgrid` and `.prov`, `slides/README.md`).
+Every deck with a references slide carries the provenance block, set small under the reference
+list, with the references filling both columns (`.refgrid` and `.prov`, `slides/README.md`). The
+block has three labels there (Attribution, Accountable, Limitations): the `References` label is
+left out, because the references slide is that line. A block on its own slide keeps all four: add the `References` row by hand there.
 
-`bin/deck provenance <deck> --model <m> --spec <s> --date <d> --drew <text> --limitations <text>
---references <text>` prints the block from `Working/author.json`. The wording is fixed:
+`bin/deck provenance <deck> --model <m> --spec <s> --date <d> --drew <text> --limitations <text>` prints the three-label block from `Working/author.json`. A value may hold `[label](target)` links:
+the target must be an https URL or a relative path, and the command refuses any other. Link the
+skill used, and the sidecar relatively (`deck-name.html.sourced`). The wording is fixed:
 
 - **Attribution** opens with the kit's `attribution_lead`, then: "Elaborated in draft by Claude
   (<model>) with the peakstate-deck skill from <the build spec> and <author>'s approved slide

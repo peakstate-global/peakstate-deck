@@ -11,7 +11,7 @@
     bin/deck select-brief <deck-dir> [<outline.json> [--force]]
     bin/deck sheet <deck-dir>
     bin/deck provenance <deck-dir> --model <m> --spec <s> --date <d> --drew <text>
-                        --limitations <text> --references <text>
+                        --limitations <text>
     bin/deck layers <deck-dir> <flat-image> --name <stem> [--quality 1K|2K|4K]
                     [--force] [--task-log <file>] [--cap <usd>]
                     [--blink] [--blink-check <png>]
@@ -1072,9 +1072,9 @@ def select_brief_main(argv: list[str]) -> None:
 
 
 def provenance_main(argv: list[str]) -> None:
-    """bin/deck provenance <deck> --model .. --spec .. --date .. --drew .. --limitations .. --references ..
+    """bin/deck provenance <deck> --model .. --spec .. --date .. --drew .. --limitations ..
     Prints the <dl class="prov"> block from Working/author.json. Exit 0, 1 no author.json, 2 usage."""
-    keys = ("model", "spec", "date", "drew", "limitations", "references")
+    keys = ("model", "spec", "date", "drew", "limitations")
     vals, rest = {}, list(argv)
     for k in keys:
         if f"--{k}" in rest:
@@ -1093,8 +1093,12 @@ def provenance_main(argv: list[str]) -> None:
     except provenance.ProvenanceError as e:
         print(f"provenance: {e}", file=sys.stderr)
         sys.exit(EXIT_REFUSED)
-    print(provenance.block(author, vals["model"], vals["spec"], vals["date"], vals["drew"],
-                           vals["limitations"], vals["references"]))
+    try:
+        print(provenance.block(author, vals["model"], vals["spec"], vals["date"], vals["drew"],
+                               vals["limitations"]))
+    except provenance.ProvenanceError as e:
+        print(f"provenance: {e}", file=sys.stderr)
+        sys.exit(EXIT_REFUSED)
 
 
 def main(argv: list[str]) -> None:

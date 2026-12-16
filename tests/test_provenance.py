@@ -41,6 +41,16 @@ check("Concepts, arc, and stories written by A. Writer. Elaborated in draft by C
 check("<dt>Accountable</dt><dd>A. Writer</dd>" in out, "accountable is the author and nothing else")
 check(out in (HERE / "fixtures" / "deck-refs-prov.html").read_text(), "fixture carries the printed block")
 
+check('<a href="https://example.com/skill">image skill</a>' in out and
+      '<a href="deck.html.sourced">deck.html.sourced</a>' in out, "https and relative links render as anchors")
+check("<dt>References</dt>" not in out, "no References row: the references page is that line")
+for bad in ("javascript:alert(1)", "/abs/deck.sourced", "../up.sourced"):
+    bargv = [a if not a.startswith("Illustrations") else f"[x]({bad})" for a in argv]
+    r = run(tmp / "d", bargv)
+    check(r.returncode == 1 and "not allowed" in r.stderr, f"bad link target refused: {bad}")
+xargv = [a if not a.startswith("Illustrations") else '<b>"x"</b>' for a in argv]
+check("&lt;b&gt;" in run(tmp / "d", xargv).stdout, "plain text is escaped")
+
 # a blank author is refused
 (tmp / "d" / "Working" / "author.json").write_text('{"author": " ", "attribution_lead": "x"}')
 r = run(tmp / "d", argv)

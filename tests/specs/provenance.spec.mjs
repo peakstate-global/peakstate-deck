@@ -17,7 +17,9 @@ test('references fill both columns and the provenance block sits small under the
              lfs: parseFloat(getComputedStyle(document.querySelector('.apa li')).fontSize),
              over: sec.scrollHeight - sec.clientHeight,
              first: [...document.querySelectorAll('.apa')[1].querySelectorAll('li')][0].textContent.length > 0,
-             att: document.querySelector('.prov dd').textContent };
+             att: document.querySelector('.prov dd').textContent,
+             links: [...document.querySelectorAll('.prov a')].map(a => a.getAttribute('href')),
+             labels: [...document.querySelectorAll('.prov dt')].map(e => e.textContent) };
   });
   const k = m.s.width / 1920;   // the stage scales the 1920px canvas to the viewport
   expect(m.l.width / k, 'left column is half the grid').toBeGreaterThan(700);
@@ -27,5 +29,7 @@ test('references fill both columns and the provenance block sits small under the
   expect(m.pfs, 'the block is smaller than the entries').toBeLessThan(m.lfs);
   expect(m.over, 'nothing clips').toBeLessThanOrEqual(2);
   expect(m.att.startsWith('Concepts, arc, and stories written by A. Writer.')).toBe(true);
+  expect(m.links, 'the skill link and the relative sidecar link are real anchors').toEqual(['https://example.com/skill', 'deck.html.sourced']);
+  expect(m.labels, 'no References row on the references slide').toEqual(['Attribution', 'Accountable', 'Limitations']);
   await shot(page, 'references-provenance');
 });
