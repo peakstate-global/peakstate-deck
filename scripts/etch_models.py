@@ -70,7 +70,7 @@ def build_venv(data: Path, run=subprocess.run) -> None:
             return
     shutil.rmtree(venv, ignore_errors=True)
     raise SystemExit("could not build the etch venv: PyTorch did not install on this Python or on 3.12. "
-                     "Install uv (https://docs.astral.sh/uv/) and run `bin/deck etch --setup` again.")
+                     "Install uv (the Astral Python package manager) and run `bin/deck etch --setup` again.")
 
 
 def venv_complete(data: Path, run=subprocess.run) -> bool:
