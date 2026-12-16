@@ -400,3 +400,21 @@ Each output has a `<id>.json` sidecar holding a hash of the whole prompt, model,
 reference image. A re-run skips an output only when the hash matches and the image decodes, so a
 changed prompt, style or concept redraws. Every call is reserved on `art/tasks.jsonl` first, and a
 run that could pass the cap stops before any call.
+
+### The selection brief
+
+`bin/deck select-brief <deck> <outline.json>` asks, per outline step, which concepts go on to final
+art. The outline is a JSON list of `{"step", "kind", "question", "options": [{"label", "ids"}]}`,
+where `kind` is `sequence`, `one` (One slide) or `set`, and `ids` name images in
+`Working/concepts/`.
+
+- It writes `Working/select-brief.md`: one `## Qn` per step with its kind, letter options `a) b) c)`,
+  and a gallery of the step's concepts, captioned by concept id, as JPEG data URIs.
+- The verdict, each answer and each crux are `TODO(crux)` placeholders. Fill them in the markdown,
+  then run `bin/deck select-brief <deck>` (no outline) to render it again. An existing markdown is
+  kept unless `--force` is given.
+- With the peakstate-brief companion skill installed (`DECK_PEAKSTATE_BRIEF` names its folder, else
+  the installed skill), it renders `Working/select-brief.html` and runs that skill's `brief-lint.py`.
+  Without it, it says so and leaves the markdown.
+- It prints `ready` and exits 0 only when the lint is clean and no placeholder is left. Otherwise it
+  exits 6 and says why. A brief over 25 MB prints a warning naming its largest questions.

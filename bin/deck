@@ -8,6 +8,7 @@
     bin/deck concepts <deck-dir> <spec.json>
     bin/deck contact <deck-dir> <image-folder> [id ...]
     bin/deck final <deck-dir> <spec.json>
+    bin/deck select-brief <deck-dir> [<outline.json> [--force]]
     bin/deck sheet <deck-dir>
     bin/deck layers <deck-dir> <flat-image> --name <stem> [--quality 1K|2K|4K]
                     [--force] [--task-log <file>] [--cap <usd>]
@@ -332,6 +333,7 @@ NB3_SIZES = {(1344, 756): "1K", (2720, 1530): "2K"}
 SIZE_WARN = 12 * 1024 * 1024   # per stack
 RATIOS = ("1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9")
 EXIT_REFUSED, EXIT_USAGE, EXIT_SPLIT_FAILED, EXIT_GEN_FAILED, EXIT_BLINK_FAILED = 1, 2, 3, 4, 5
+EXIT_NOT_READY = 6
 BLINK_PROMPT = ("The same character with the eyes closed, as in the middle of a blink. Change "
                 "nothing else: same pose, same framing, same size, same colours, transparent "
                 "background.")
@@ -1041,7 +1043,35 @@ def concepts_main(cmd: str, argv: list[str]) -> None:
     sys.exit(EXIT_GEN_FAILED if failed else 0)
 
 
+def select_brief_main(argv: list[str]) -> None:
+    """bin/deck select-brief <deck> [<outline.json> [--force]] (SPEC S6). No outline: render the
+    existing Working/select-brief.md. Exit 0 ready, 1 refused, 2 usage, 6 written but not ready."""
+    force = "--force" in argv
+    args = [a for a in argv if a != "--force"]
+    if not 1 <= len(args) <= 2 or any(a.startswith("-") for a in args) or (force and len(args) != 2):
+        print(f"usage error: select-brief takes a deck folder and an outline.json\n\n{__doc__}", file=sys.stderr)
+        sys.exit(EXIT_USAGE)
+    sys.path.insert(0, str(REPO / "scripts"))
+    if len(args) == 2:
+        need_pillow()  # thumbnails only; a render-only run needs no Pillow
+    import select_brief
+    import spend_ledger
+    deck = Path(args[0]).expanduser().resolve()
+    try:
+        spend_ledger.require_illustrated(deck)
+        if len(args) == 2:
+            select_brief.write(deck, Path(args[1]).expanduser(), force)
+        ready, msgs = select_brief.render(deck)
+    except (select_brief.BriefError, spend_ledger.LedgerError) as e:
+        print(f"select-brief: {e}", file=sys.stderr)
+        sys.exit(EXIT_REFUSED)
+    print("\n".join(msgs))
+    sys.exit(0 if ready else EXIT_NOT_READY)
+
+
 def main(argv: list[str]) -> None:
+    if len(argv) >= 1 and argv[0] == "select-brief":
+        return select_brief_main(argv[1:])
     if len(argv) >= 1 and argv[0] in ("concepts", "contact", "final"):
         return concepts_main(argv[0], argv[1:])
     if len(argv) >= 1 and argv[0] == "check-layers":
