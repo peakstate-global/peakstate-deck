@@ -23,13 +23,22 @@ def check(cond, msg):
 def run(deck):
     return subprocess.run([sys.executable, str(REPO / "bin" / "deck"), "check-layers", str(deck)], capture_output=True, text=True)
 
+def same_art(a, b):
+    """Decoded pixels for PNGs, manifest minus sha256 for JSON: encoder bytes differ across Pillow/zlib versions."""
+    if a.suffix == ".png":
+        from PIL import Image
+        ia, ib = Image.open(a), Image.open(b)
+        return ia.mode == ib.mode and ia.size == ib.size and ia.tobytes() == ib.tobytes()
+    strip = lambda o: {k: strip(v) for k, v in o.items() if k != "sha256"} if isinstance(o, dict) else [strip(v) for v in o] if isinstance(o, list) else o
+    return strip(json.loads(a.read_text())) == strip(json.loads(b.read_text()))
+
 tmp = Path(tempfile.mkdtemp())
 try:
     # the committed fixture is what the script draws
     make_layers_fixture.make(tmp / "fresh")
     for p in sorted((FIXTURE / "art").rglob("*.*")):
         q = tmp / "fresh" / p.relative_to(FIXTURE)
-        check(q.is_file() and q.read_bytes() == p.read_bytes(), f"fixture {p.name} differs from make_layers_fixture.py")
+        check(q.is_file() and same_art(p, q), f"fixture {p.name} differs from make_layers_fixture.py")
 
     deck = tmp / "deck"; shutil.copytree(FIXTURE, deck)
     r = run(deck)
