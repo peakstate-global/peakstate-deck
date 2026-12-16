@@ -118,6 +118,48 @@ BUILD_HASH = hashlib.sha256(body.encode()).hexdigest()[:12]
 ROUND = sys.argv[1] if len(sys.argv) > 1 else "first-cut"
 if ROUND not in ("first-cut", "comment", "re-outline"):
     raise SystemExit("round must be first-cut, comment or re-outline")
+
+# The layer audit. A page opened from file:// cannot hash its own images, so the
+# build does it: `current` is the sha256 of every file each art/<id>/cutouts.json
+# names (keys as check-layers writes them), `expected` is art/layers-audit.json.
+# ?audit compares the two. A deck with no cut-outs gets no block at all.
+import json
+def _sha(p):
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+current = {{}}
+for mpath in sorted(HERE.glob("art/*/cutouts.json")):
+    files = current[mpath.parent.name] = {{mpath.relative_to(HERE).as_posix(): _sha(mpath)}}
+    try:
+        m = json.loads(mpath.read_text())
+        entries = [m["plate"], m["clean"], *m["cutouts"]]
+    except (ValueError, KeyError, TypeError):
+        continue                      # check-layers fails this slide; the manifest hash is enough
+    for e in entries:
+        p = mpath.parent / str(e.get("file", "")) if isinstance(e, dict) else None
+        if p and p.is_file() and p.resolve().is_relative_to(mpath.parent.resolve()):
+            files[p.relative_to(HERE).as_posix()] = _sha(p)
+expected = {{}}
+if current:
+    try:
+        expected = json.loads((HERE / "art" / "layers-audit.json").read_text())["slides"]
+    except FileNotFoundError:
+        pass
+    except (ValueError, KeyError, TypeError):
+        print("warning: art/layers-audit.json is unreadable; run bin/deck check-layers", file=sys.stderr)
+# An illustrated deck needs an accountable author (the authoring snapshot).
+manifest = {{}}
+if (HERE / "deck.json").is_file():
+    try:
+        manifest = json.loads((HERE / "deck.json").read_text())
+        assert isinstance(manifest, dict)
+    except (ValueError, AssertionError):
+        raise SystemExit("deck.json is not a JSON object")
+provenance = manifest.get("mode") == "illustrated" and not (HERE / "Working" / "author.json").is_file()
+AUDIT = ""
+if current or provenance:
+    data = json.dumps({{"layers": {{"expected": expected, "current": current}}, "provenance": provenance}})
+    AUDIT = '<script type="application/json" id="deck-audit">' + data.replace("</", "<\\\\/") + "</script>\\n"
+
 html = f"""<!doctype html>
 <html lang="en">
 <head>
@@ -125,7 +167,7 @@ html = f"""<!doctype html>
 <title>{{TITLE}}</title>
 <meta name="deck-build-hash" content="{{BUILD_HASH}}">
 <meta name="deck-round" content="{{ROUND}}">
-{{HEAD}}
+{{AUDIT}}{{HEAD}}
 </head>
 <body>
 <deck-stage>
