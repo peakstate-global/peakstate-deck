@@ -101,8 +101,10 @@ test('?motion counts every library loop as ambient, with no LOOP lines', async (
   await page.goto(`${DECK}?motion`);
   const report = await page.locator('pre#motion-report').textContent({ timeout: 20000 });
   expect(report).not.toMatch(/LOOP/);
-  // sway x2, bob, spin, spin-rev, sand, snow x3, steam x3, sweep (beam and light), follow.
-  expect(report.split('\n').find((l) => l.includes('Scene]'))).toMatch(/15 ambient/);
+  // sway x2, spin, spin-rev, sand, snow x3, steam x3, sweep (beam and light), follow.
+  expect(report.split('\n').find((l) => l.includes('Scene]'))).toMatch(/14 ambient/);
+  // The bob runs on #arrive while it is hidden: it counts at click 3, which shows it.
+  expect(report.split('\n').find((l) => l.includes('Scene, click 3]'))).toMatch(/ 1 ambient/);
   expect(report.split('\n').find((l) => l.includes('Second]'))).toMatch(/2 ambient/);
   expect(report).not.toMatch(/PROBLEM/);
 });

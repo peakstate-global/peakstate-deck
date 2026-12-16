@@ -2485,6 +2485,10 @@
     }
     node.nodeValue = fmt(0);
     requestAnimationFrame(tick);
+    // A landed change finishes (or cancels) the driver: show the real text now,
+    // not on the next frame, so a read straight after the key sees it.
+    var real = function () { node.nodeValue = orig; };
+    if (drv) drv.finished.then(real, real);
   }
   var FAMILY = ['mx-ink', 'mx-count', 'mx-stamp', 'mx-develop'];
   function familyOf(el) {

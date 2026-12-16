@@ -49,19 +49,8 @@ from pathlib import Path
 
 
 
-def data_dir() -> Path:
-    """Where the README installs the export prerequisites (the venv and node/)."""
-    base = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
-    return Path(base) / "peakstate-deck"
-
-
-def node_root() -> Path:
-    """Folder whose node_modules holds playwright: DECK_NODE_ROOT, else the installed
-    node/ folder, else /tmp (the old default)."""
-    if os.environ.get("DECK_NODE_ROOT"):
-        return Path(os.environ["DECK_NODE_ROOT"])
-    installed = data_dir() / "node"
-    return installed if (installed / "node_modules" / "playwright").exists() else Path("/tmp")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from node_root import data_dir, node_root  # noqa: E402  (dependency-free, shared with bin/deck)
 
 
 try:

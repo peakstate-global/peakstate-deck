@@ -3,6 +3,7 @@
 
     bin/deck init <folder> [--theme <name|path|none>] [--illustrated [--cap <usd>]]
     bin/deck check-layers <deck-dir>
+    bin/deck sheet <deck-dir>
     bin/deck layers <deck-dir> <flat-image> --name <stem> [--quality 1K|2K|4K]
                     [--force] [--task-log <file>] [--cap <usd>]
                     [--blink] [--blink-check <png>]
@@ -19,6 +20,7 @@ title slide fragment, which deck init writes as slides/01-title.html as is.
 
 Python standard library only. No install step. `layers` alone needs Pillow, and
 re-execs itself under the exporter's venv to get it (the layers section below).
+`sheet` needs node and playwright, found as the PowerPoint exporter finds them.
 """
 from __future__ import annotations
 
@@ -333,9 +335,8 @@ BLINK_MAX_AREA = 0.03  # the region is under 3% of the layer
 HEAD_BAND = 0.40       # and inside the top 40% of the character's alpha box
 
 
-def data_dir() -> Path:
-    """Where the README installs the export prerequisites (the venv), as export-pptx.py."""
-    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "peakstate-deck"
+sys.path.insert(0, str(REPO / "slides"))
+from node_root import data_dir, node_root  # noqa: E402  (shared with export-pptx.py)
 
 
 def need_pillow() -> None:
@@ -827,9 +828,155 @@ def check_layers_main(argv: list[str]) -> None:
     sys.exit(0 if audit["ok"] else EXIT_SPLIT_FAILED)
 
 
+# ── bin/deck sheet: every click state of every built slide (SPEC S9) ─────────
+# Layout of one page, in sheet pixels: a pad round the page and between rows, a
+# label band per row, then one cell per click state (arrival first). A cell is
+# the slide at 640 px wide over a strip holding each cut-out that click reveals,
+# alone on a checkerboard. tests/test_click_sheet.py reads the same numbers.
+SHEET_PAD, SHEET_LABEL, SHEET_CW, SHEET_CH, SHEET_STRIP, SHEET_GAP, SHEET_ROWS = 24, 40, 640, 360, 180, 16, 12
+
+SHEET_JS = r"""
+const [root, url, out, P] = [process.argv[2], process.argv[3], process.argv[4], JSON.parse(process.argv[5])];
+const { chromium } = require('module').createRequire(require('path').join(root, 'x.js'))('playwright');
+const fs = require('fs'), path = require('path'), { fileURLToPath } = require('url');
+
+// The wait rule: let a held (choreo) slide go, then land every finite
+// animation at its end and stop every loop at time zero, so no cell is a frame
+// from the middle of a transition.
+async function settle(page) {
+  await page.waitForFunction(() => !document.querySelector('deck-stage > section.mx-out'), null, { timeout: 5000 }).catch(() => {});
+  await page.evaluate(() => document.getAnimations().forEach((a) => {
+    if (a.effect && a.effect.getComputedTiming().endTime === Infinity) { a.pause(); a.currentTime = 0; }
+    else a.finish();
+  }));
+  // Two frames, so a frame loop that follows its driver (choreo's count) shows its end text.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+const shot = async (page) => 'data:image/png;base64,' + (await page.screenshot()).toString('base64');
+function inline(src) {
+  if (!src.startsWith('file:')) return src;
+  const f = fileURLToPath(src), ext = path.extname(f).slice(1).toLowerCase();
+  return 'data:image/' + (ext === 'jpg' ? 'jpeg' : ext === 'svg' ? 'svg+xml' : ext) + ';base64,' + fs.readFileSync(f).toString('base64');
+}
+const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+(async () => {
+  const b = await chromium.launch();
+  const page = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+  // No query string: ?export, ?audit and ?print show every build at once.
+  await page.goto(url, { waitUntil: 'load' });
+  await page.waitForFunction(() => customElements.get('deck-stage') && [...document.images].every((i) => i.complete));
+  // The nav pill, tap zones and review layer (deck-comments.js, every part class .dcx) are chrome, not slide.
+  await page.evaluate(() => {
+    const st = document.createElement('style');
+    st.textContent = '.overlay, .tapzones { display: none !important; }';
+    document.querySelector('deck-stage').shadowRoot.appendChild(st);
+    const dx = document.createElement('style');
+    dx.textContent = '.dcx { display: none !important; }';
+    document.head.appendChild(dx);
+  });
+  const slides = await page.evaluate(() => [...document.querySelectorAll('deck-stage > section')].map((s, i) => ({
+    i, label: s.getAttribute('data-screen-label') || '', built: !!s.querySelector('[data-build]'),
+    hidden: s.hasAttribute('data-hidden') || s.hasAttribute('data-hidden-src') || s.hasAttribute('data-deck-skip') })));
+  const rows = [];
+  for (const s of slides.filter((x) => x.built && !x.hidden)) {
+    await page.evaluate((i) => document.querySelector('deck-stage').goTo(i), s.i);
+    await settle(page);
+    const cells = [{ shot: await shot(page), cuts: [] }];
+    for (;;) {
+      const cuts = await page.evaluate(() => {
+        const st = document.querySelector('deck-stage'), p = st.peek(1);
+        if (p.kind !== 'reveal') return null;
+        st.next();
+        return p.els.flatMap((el) => (el.matches('img') ? [el] : [...el.querySelectorAll('img')])).map((im) => im.currentSrc || im.src);
+      });
+      if (!cuts) break;
+      await settle(page);
+      cells.push({ shot: await shot(page), cuts: cuts.map(inline) });
+    }
+    // The engine numbers data-screen-label already ("02 Title").
+    rows.push({ label: (s.label || String(s.i + 1).padStart(2, '0')) + '  (' + (cells.length - 1) + ' click' + (cells.length > 2 ? 's' : '') + ')', cells });
+    console.log('slide ' + String(s.i + 1).padStart(2, '0') + ' [' + s.label + ']: ' + (cells.length - 1) + ' click(s)');
+  }
+  const rowH = P.label + P.ch + 8 + P.strip + P.pad;
+  for (let n = 0; n * P.rows < rows.length; n++) {
+    const part = rows.slice(n * P.rows, (n + 1) * P.rows);
+    const most = Math.max(...part.map((r) => r.cells.length));
+    const W = 2 * P.pad + most * P.cw + (most - 1) * P.gap, H = P.pad + part.length * rowH;
+    let html = '<!doctype html><style>body{margin:0;background:#fff;font:600 20px/40px system-ui,sans-serif;color:#222}' +
+      'div,img{position:absolute;box-sizing:border-box}.strip{display:flex;gap:8px;overflow:hidden}' +
+      '.strip img{position:static;height:' + P.strip + 'px;min-width:0;object-fit:contain;' +
+      'background:repeating-conic-gradient(#ccc 0 25%,#fff 0 50%) 0 0/16px 16px}</style>';
+    part.forEach((r, ri) => {
+      const top = P.pad + ri * rowH;
+      html += '<div style="left:' + P.pad + 'px;top:' + top + 'px;height:' + P.label + 'px;white-space:nowrap">' + esc(r.label) + '</div>';
+      r.cells.forEach((c, ci) => {
+        const left = P.pad + ci * (P.cw + P.gap);
+        html += '<img src="' + c.shot + '" style="left:' + left + 'px;top:' + (top + P.label) + 'px;width:' + P.cw + 'px;height:' + P.ch + 'px">';
+        html += '<div class="strip" style="left:' + left + 'px;top:' + (top + P.label + P.ch + 8) + 'px;width:' + P.cw + 'px;height:' + P.strip + 'px">' +
+          c.cuts.map((u) => '<img src="' + esc(u) + '">').join('') + '</div>';
+      });
+    });
+    const sheet = await b.newPage({ viewport: { width: W, height: H } });
+    await sheet.setContent(html, { waitUntil: 'load' });
+    await sheet.screenshot({ path: path.join(out, 'click-sheet-' + (n + 1) + '.png') });
+    await sheet.close();
+  }
+  await b.close();
+})().catch((e) => { console.error(e && e.stack || e); process.exit(1); });
+"""
+
+
+def sheet_main(argv: list[str]) -> None:
+    """bin/deck sheet <deck>: Working/click-sheet-<n>.png, at most 12 built slides a page.
+    Exit 0 written; 1 nothing written (no index.html, no playwright, no built slide); 2 usage."""
+    if len(argv) != 1 or argv[0].startswith("-"):
+        print(f"usage error: sheet takes one deck folder\n\n{__doc__}", file=sys.stderr)
+        sys.exit(EXIT_USAGE)
+    deck = Path(argv[0]).expanduser().resolve()
+    work = deck / "Working"
+    for old in work.glob("click-sheet-*.png"):      # first: a refused or failed run leaves no stale page
+        old.unlink()
+    index = deck / "index.html"
+    if not index.is_file():
+        print(f"{deck} has no index.html; run python3 build.py there first", file=sys.stderr)
+        sys.exit(EXIT_REFUSED)
+    root = node_root()
+    if not (root / "node_modules" / "playwright").exists():
+        print(f"playwright is not installed for node under {root}. Looked in DECK_NODE_ROOT, then "
+              f"{data_dir() / 'node'}, then /tmp. Install the PowerPoint export prerequisites as the "
+              "README says, or set DECK_NODE_ROOT to a folder that has it.", file=sys.stderr)
+        sys.exit(EXIT_REFUSED)
+    layout = {"pad": SHEET_PAD, "label": SHEET_LABEL, "cw": SHEET_CW, "ch": SHEET_CH,
+              "strip": SHEET_STRIP, "gap": SHEET_GAP, "rows": SHEET_ROWS}
+    with tempfile.TemporaryDirectory() as t:
+        js = Path(t) / "sheet.js"
+        js.write_text(SHEET_JS, encoding="utf-8")
+        try:
+            r = subprocess.run(["node", str(js), str(root), index.as_uri(), t, json.dumps(layout)],
+                               capture_output=True, text=True)
+        except FileNotFoundError:
+            print("node is not on PATH; the sheet drives the deck through playwright", file=sys.stderr)
+            sys.exit(EXIT_REFUSED)
+        print(r.stdout, end="")
+        if r.returncode:
+            print(f"the sheet run failed:\n{r.stderr[-1200:]}", file=sys.stderr)
+            sys.exit(EXIT_REFUSED)
+        pages = sorted(Path(t).glob("click-sheet-*.png"), key=lambda q: int(q.stem.rsplit("-", 1)[1]))
+        if not pages:
+            print("no presented slide has a click build; nothing written", file=sys.stderr)
+            sys.exit(EXIT_REFUSED)
+        work.mkdir(exist_ok=True)
+        for q in pages:
+            shutil.move(str(q), str(work / q.name))
+            print(f"wrote Working/{q.name}")
+
+
 def main(argv: list[str]) -> None:
     if len(argv) >= 1 and argv[0] == "check-layers":
         return check_layers_main(argv[1:])
+    if len(argv) >= 1 and argv[0] == "sheet":
+        return sheet_main(argv[1:])
     if len(argv) >= 1 and argv[0] == "layers":
         return layers_main(argv[1:])
     if len(argv) < 2 or argv[0] != "init":
