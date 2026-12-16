@@ -20,6 +20,7 @@ from PIL import Image, ImageDraw
 
 import spend_ledger
 
+GEN_TIMEOUT = int(os.environ.get("DECK_GEN_TIMEOUT", "900"))
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
 MODEL = "nb3"
 WORST_USD = 0.15                 # per image, same constant bin/deck layers uses
@@ -68,7 +69,7 @@ def load_spec(path: Path, kind: str) -> list[dict]:
         if not isinstance(r, dict):
             raise ConceptError(f"row {i} is not an object")
         rid = r.get("id")
-        if not isinstance(rid, str) or not ID_RE.match(rid):
+        if not isinstance(rid, str) or not ID_RE.fullmatch(rid):
             raise ConceptError(f"row {i}: the id must match {ID_RE.pattern}")
         if rid in seen:
             raise ConceptError(f"the id {rid} appears twice")
@@ -175,7 +176,10 @@ def draw_one(job: dict, gen: Path, ledger: Path, cap: float, stage_root: Path) -
                "--task-log", str(ledger), "--out", str(tmp)]
         if job["ref"]:
             cmd += ["--ref", str(job["ref"])]
-        r = subprocess.run(cmd + ["--prompt", job["prompt"]], capture_output=True, text=True, timeout=900)
+        try:
+            r = subprocess.run(cmd + ["--prompt", job["prompt"]], capture_output=True, text=True, timeout=GEN_TIMEOUT)
+        except subprocess.TimeoutExpired:      # its repr carries the command, which holds the private prompt
+            return f"gen-image timed out after {GEN_TIMEOUT}s"
         task, cost = gen_cost(r.stderr)
         if r.returncode:
             return f"gen-image failed (exit {r.returncode}): " + (r.stderr.strip().splitlines() or [""])[-1][:200]
@@ -264,7 +268,7 @@ def contact(deck: Path, folder: Path, ids: list[str] | None) -> list[Path]:
     if ids is None:
         ids = sorted(p.stem for p in folder.glob("*.png"))
     for i in ids:
-        if not ID_RE.match(i):
+        if not ID_RE.fullmatch(i):
             raise ConceptError(f"bad id {i}")
         if not decodes(folder / f"{i}.png"):
             raise ConceptError(f"{i}: no image that decodes at {i}.png in the folder")
@@ -272,9 +276,8 @@ def contact(deck: Path, folder: Path, ids: list[str] | None) -> list[Path]:
         raise ConceptError("no images to put on a sheet")
     work = deck / "Working"
     work.mkdir(exist_ok=True)
-    for old in work.glob("contact-*.png"):
-        old.unlink()
-    out = []
+    stage = Path(tempfile.mkdtemp(prefix=".contact-", dir=work))   # render first: inputs may be old contact-N sheets
+    staged = []
     for n, start in enumerate(range(0, len(ids), PER_SHEET), 1):
         chunk = ids[start:start + PER_SHEET]
         rows = (len(chunk) + COLS - 1) // COLS
@@ -285,7 +288,13 @@ def contact(deck: Path, folder: Path, ids: list[str] | None) -> list[Path]:
             with Image.open(folder / f"{i}.png") as im:
                 sheet.paste(im.convert("RGB").resize((CELL_W, CELL_H), Image.LANCZOS), (x, y + LABEL_H))
             d.text((x + 6, y + 6), i, fill="black")
-        p = work / f"contact-{n}.png"
-        sheet.save(p)
-        out.append(p)
+        sheet.save(stage / f"contact-{n}.png")
+        staged.append(stage / f"contact-{n}.png")
+    for old in work.glob("contact-*.png"):
+        old.unlink()
+    out = []
+    for p in staged:
+        out.append(work / p.name)
+        os.replace(p, out[-1])
+    shutil.rmtree(stage, ignore_errors=True)
     return out

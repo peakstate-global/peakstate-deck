@@ -27,6 +27,8 @@ def opt(n): return a[a.index(n) + 1] if n in a else None
 q, out, log = opt("--quality"), opt("--out"), opt("--task-log")
 with open(os.environ["STUB_CALLS"], "a") as f:
     f.write(json.dumps({"quality": q, "ref": opt("--ref"), "prompt": opt("--prompt")}) + "\\n")
+if os.environ.get("STUB_SLEEP"):
+    time.sleep(float(os.environ["STUB_SLEEP"]))
 if os.environ.get("STUB_FAIL"):
     print("boom", file=sys.stderr); sys.exit(1)
 size = (2720, 1530) if q == "2K" else (1344, 756)
@@ -165,6 +167,20 @@ check("drawn 1, cached 1" in r.stdout, "new reference redraws final")
 before = n_calls()
 r = deck_cmd("final", deck, spec("g.json", [{"id": "ghost"}]))
 check(r.returncode == 1 and n_calls() == before, "redraw without concept refused")
+
+# review fixes: contact-N inputs survive a re-run, a timeout leaks no prompt, ids are fully matched
+wk = deck / "Working"
+for n in (1, 2):
+    Image.new("RGB", (640, 360), (9, n, 3)).save(wk / f"contact-{n}.png")
+r = deck_cmd("contact", deck, wk, "contact-1", "contact-2")
+check(r.returncode == 0 and (wk / "contact-1.png").exists(), f"contact over contact-N inputs: {r.stderr[-200:]}")
+r = deck_cmd("concepts", deck, spec("nl.json", [{"id": "bad\n", "prompt": "x"}]))
+check(r.returncode == 1 and "Traceback" not in r.stderr, "newline id refused")
+before = n_calls()
+r = deck_cmd("concepts", deck, spec("to.json", [{"id": "slow", "prompt": "SECRET-SLOW"}]),
+             extra_env={"STUB_SLEEP": "5", "DECK_GEN_TIMEOUT": "1"})
+check("Traceback" not in r.stderr and "HOUSE-STYLE" not in r.stderr + r.stdout and "SECRET-SLOW" not in r.stderr + r.stdout
+      and "slow" in r.stdout + r.stderr, f"timeout is a clean failure: {r.stderr[-300:]}")
 
 print("FAILED" if failures else "ok", len(failures))
 sys.exit(1 if failures else 0)
