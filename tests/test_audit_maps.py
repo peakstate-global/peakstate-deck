@@ -47,6 +47,15 @@ try:
     (deck / "art" / "01-clean" / "sign.png").write_bytes(b"x")
     check(maps(deck)["layers"]["current"]["01-clean"]["art/01-clean/sign.png"]
           != lay["expected"]["01-clean"]["files"]["art/01-clean/sign.png"], "an edit did not change current")
+
+    # Deleting the last manifest, then rerunning check-layers, clears the record: no STALE slide is left.
+    for m in (deck / "art").glob("*/cutouts.json"):
+        m.unlink()
+    r = subprocess.run([sys.executable, str(REPO / "bin" / "deck"), "check-layers", str(deck)], capture_output=True, text=True)
+    check(r.returncode == 0 and "cleared" in r.stderr, f"check-layers with no manifests: {r.returncode} {r.stderr}")
+    check(not (deck / "art" / "layers-audit.json").exists(), "the audit record was not cleared")
+    after = maps(deck)
+    check(after is None or after.get("layers", {}).get("expected", {}) == {}, "expected map not empty after clearing")
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

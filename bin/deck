@@ -834,6 +834,11 @@ def check_layers_main(argv: list[str]) -> None:
     sys.path.insert(0, str(REPO / "scripts"))
     import check_layers
     if not list((deck / "art").glob("*/cutouts.json")):
+        record = deck / "art" / "layers-audit.json"
+        if record.is_file():          # the last manifest was removed on purpose: drop its stale record
+            record.unlink()
+            print(f"{deck} has no art/<id>/cutouts.json left; cleared art/layers-audit.json", file=sys.stderr)
+            sys.exit(0)
         print(f"{deck} has no art/<id>/cutouts.json to check", file=sys.stderr)
         sys.exit(EXIT_REFUSED)
     audit = check_layers.check_deck(deck)

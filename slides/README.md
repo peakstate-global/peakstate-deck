@@ -481,7 +481,8 @@ about 10 GB of GPU memory on Apple silicon; below 16 GB of RAM it runs on the CP
 `bin/deck check-layers <deck>` reads every `art/<id>/cutouts.json`, prints PASS or FAIL per
 slide with the cut-out and the box in plate pixels, and writes `art/layers-audit.json` (the
 sha256 of every file it checked). Exit 0 when every slide passes, 3 when any fails, 1 when the
-deck has no `cutouts.json`. It needs Pillow and runs under the exporter venv.
+deck has no `cutouts.json` and no record. When the last `cutouts.json` was removed on purpose, the run deletes
+`art/layers-audit.json`, says so, and exits 0, so `?audit` stops reporting `LAYER STALE`. It needs Pillow and runs under the exporter venv.
 
 - **Composite.** Each cut-out is pasted over `clean.png` in manifest order and compared with the
   plate in 16x16 blocks. A block whose mean difference is over 3 levels of 255 fails.
