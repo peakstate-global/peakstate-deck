@@ -137,6 +137,21 @@ w = select_brief.size_warning(30 * 2**20, {"Q1": 5, "Q2": 900, "Q3": 40})
 check(w and "Q2" in w and w.index("Q2") < w.index("Q3"), f"warning names largest first: {w}")
 check(select_brief.size_warning(1000, {"Q1": 5}) is None, "no warning under the limit")
 
+# readiness reads the author's markdown: each current crux needs a number outside concept ids,
+# and the verdict's first sentence carries the call and its price
+check("first sentence" in md and "price" in md.split("# The call", 1)[1].split("## Answers", 1)[0],
+      "verdict placeholder asks for the call and its price in the first sentence")
+def filled(verdict, crux):
+    t = re.sub(r"TODO\(crux\) The verdict[^\n]*", verdict, md)
+    t = re.sub(r"TODO\(crux\) The crux[^\n]*", crux, t)
+    return re.sub(r"TODO\(crux\)[^\n]*", "Pick a.", t)
+GOOD_V, GOOD_C = "Keep 3 concepts for about US$0.45 in redraws.", "Keep 3 concepts at about US$0.15 each."
+check(select_brief.readiness(filled(GOOD_V, GOOD_C)) == [], f"filled brief passes: {select_brief.readiness(filled(GOOD_V, GOOD_C))}")
+p = select_brief.readiness(filled(GOOD_V, "Keep the s02a concepts, the clearest."))
+check(len(p) == 3 and all("crux" in x for x in p), f"a crux whose only digit is a concept id is not ready: {p}")
+p = select_brief.readiness(filled("Keep the three clearest concepts. The redraw costs US$0.45.", GOOD_C))
+check(len(p) == 1 and "verdict" in p[0], f"a price only in the second verdict sentence is not ready: {p}")
+
 # with the real companion skill: render, lint, refuse ready while a placeholder is left
 skill = Path(os.environ.get("DECK_PEAKSTATE_BRIEF_REAL") or Path.home() / ".claude/skills/peakstate-brief")
 if (skill / "assets/build-brief.mjs").is_file() and shutil.which("node"):

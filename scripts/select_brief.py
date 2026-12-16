@@ -12,6 +12,7 @@ import datetime
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -94,9 +95,9 @@ def build(deck: Path, steps: list[dict]) -> str:
         "",
         "# The call",
         "",
-        f"{TODO} The verdict: the call and its price in one or two sentences, for example how many "
-        "concepts go on to final art and what the redraw costs. The reader must not have to work out "
-        "the trade from numbers in different sections.",
+        f"{TODO} The verdict: the first sentence states the call and its price, for example how many "
+        "concepts go on to final art and what the redraw costs (US$0.45). One more sentence at most. "
+        "The reader must not have to work out the trade from numbers in different sections.",
         "",
         "## Answers",
         "",
@@ -178,18 +179,49 @@ def render(deck: Path) -> tuple[bool, list[str]]:
     msgs.append(f"wrote {html.relative_to(deck)}")
     lr = subprocess.run([sys.executable, str(lint), str(html)], capture_output=True, text=True)
     lint_out = lr.stdout.strip()
+    own = [] if left else readiness(src)
+    msgs += [f"not ready: {m}" for m in own]
     if left:
         msgs.append(f"not ready: {left} {TODO} placeholder(s) left in {md.relative_to(deck)}. "
                     "Fill them, then run bin/deck select-brief <deck>.")
     if lr.returncode != 0:
         msgs.append(f"not ready: {lint_out}")
-    elif not left:
+    elif not left and not own:
         msgs.append(lint_out)
         msgs.append(f"ready: {html.relative_to(deck)}")
-    ready = not left and lr.returncode == 0
+    ready = not left and not own and lr.returncode == 0
     if not ready:
         restore()
     return ready, msgs
+
+
+# A number not glued to a letter or hyphen on its left, so concept ids like s02a or hook-2 do not count.
+NUMBER = re.compile(r"(?<![A-Za-z0-9_-])\d")
+PRICE = re.compile(r"[$€£]\s?\d|\d[\d.,]*\s?(?:USD|AUD|dollars?|cents?)\b", re.I)
+
+
+def readiness(src: str) -> list[str]:
+    """The author's markdown, checked where brief-lint.py cannot be exact: its crux rule counts any
+    digit in the rendered section (option ids, prior-round diff text), and it does not read the
+    verdict's first sentence."""
+    out, sec, first = [], None, True
+    verdict = None
+    for line in src.splitlines():
+        if line.startswith("#"):
+            sec, first = line, True
+            continue
+        if not line.strip() or not first or sec is None:
+            continue
+        first = False
+        if sec == "# The call":
+            verdict = line
+        elif re.match(r"## Q\d+ ", sec) and not NUMBER.search(line):
+            out.append(f"{sec[3:].split(' ', 1)[0]}: the crux needs a number (a cost, a count, a likelihood) "
+                       "outside concept ids")
+    head = re.split(r"(?<=[.!?])\s", (verdict or "").strip(), maxsplit=1)[0]
+    if not PRICE.search(head):
+        out.append("the verdict's first sentence must state the call and its price (for example US$0.45)")
+    return out
 
 
 def _drop_stale(deck: Path, html: Path) -> list[str]:
