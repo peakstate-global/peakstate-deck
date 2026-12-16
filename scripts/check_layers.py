@@ -170,7 +170,7 @@ def check_slide(deck: Path, mpath: Path) -> dict:
     plate, clean = load(plate_f), load(clean_f)
     if plate is not None:
         want = (plate_f.get("w"), plate_f.get("h"))
-        if plate.size != want and plate.size != (1920, 1080):
+        if plate.size != want or plate.size != (1920, 1080):
             fail(f"plate is {plate.size[0]}x{plate.size[1]}, cutouts.json says {want[0]}x{want[1]} (the scene is 1920x1080)")
             return {"ok": False, "files": files, "reasons": reasons}
     if plate is not None and clean is not None and plate.size != clean.size:

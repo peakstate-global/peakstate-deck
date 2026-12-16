@@ -87,6 +87,20 @@ try:
     m6["cutouts"] = []
     (d6 / "cutouts.json").write_text(json.dumps(m6))
     check(not check_layers.check_slide(odd, d6 / "cutouts.json")["ok"], "a plate that is not the manifest w x h fails")
+    def plate_case(name, size, wh):
+        d = odd / "art" / name; shutil.copytree(FIXTURE / "art" / "01-clean", d)
+        m = json.loads((d / "cutouts.json").read_text())
+        for k in ("plate", "clean"):
+            Image.new("RGB", size, (245, 240, 228)).save(d / (k + ".png")); m[k]["sha256"] = hashlib.sha256((d / (k + ".png")).read_bytes()).hexdigest()
+        m["cutouts"] = []
+        for key in ("w", "h"): m["plate"].pop(key, None)
+        if wh: m["plate"]["w"], m["plate"]["h"] = wh
+        (d / "cutouts.json").write_text(json.dumps(m))
+        return check_layers.check_slide(odd, d / "cutouts.json")["ok"]
+    check(not plate_case("08-own", (1900, 1000), (1900, 1000)), "a 1900x1000 plate declared 1900x1000 fails")
+    check(not plate_case("09-nowh", (1920, 1080), None), "a 1920x1080 plate with no w and h fails")
+    check(not plate_case("10-big", (1920, 1080), (2720, 1530)), "a 1920x1080 plate declared 2720x1530 fails")
+    check(plate_case("11-ok", (1920, 1080), (1920, 1080)), "a 1920x1080 plate declared 1920x1080 passes")
     for i, bad_path in enumerate(("../01-clean/plate.png", "/etc/hosts")):
         d7 = odd / "art" / f"07-esc{i}"; shutil.copytree(FIXTURE / "art" / "01-clean", d7)
         m7 = json.loads((d7 / "cutouts.json").read_text()); m7["plate"]["file"] = bad_path
