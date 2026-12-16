@@ -121,10 +121,27 @@ try:
         check(Image.open(p1).size[1] == PAD + 12 * ROW, f"page 1 has 12 rows: {Image.open(p1).size}")
         check(Image.open(p2).size[1] == PAD + 1 * ROW, f"page 2 has 1 row: {Image.open(p2).size}")
 
+    # The review layer (deck-comments.js) is chrome: its fixed .dcx bar sits top right, over the slide.
+    shutil.copy(REPO / "assets" / "deck-comments.js", d / "deck-comments.js")
+    (d / "index.html").write_text((d / "index.html").read_text().replace(
+        "</body>", '<script src="deck-comments.js"></script></body>'))
+    r = sheet(d)
+    check(r.returncode == 0, f"sheet with the review layer exit {r.returncode}: {r.stderr[-800:]}")
+    if out.is_file():
+        img = Image.open(out).convert("RGB")
+        bar = img.crop((PAD + CW - 200, PAD + LABEL, PAD + CW, PAD + LABEL + 30))   # top right of the arrival cell
+        check(flat(bar) and near(bar.getpixel((100, 15)), PAPER), "no review bar in a sheet cell")
+
     # No built slide: nothing written, exit 1. No index.html: exit 1. No deck: usage, exit 2.
     flat = deck(tmp / "flat", ['<section><h1>x</h1></section>'], "")
     r = sheet(flat)
     check(r.returncode == 1 and not (flat / "Working").exists(), f"no builds: exit {r.returncode}")
+    # A deck that had sheets and now has no built slide: the old sheets go, so none is taken as current.
+    (flat / "Working").mkdir()
+    (flat / "Working" / "click-sheet-1.png").write_bytes(b"stale")
+    r = sheet(flat)
+    check(r.returncode == 1 and not (flat / "Working" / "click-sheet-1.png").exists(),
+          f"no builds left removes the old sheets: exit {r.returncode}")
     (flat / "index.html").unlink()
     check(sheet(flat).returncode == 1, "no index.html refuses")
     r = subprocess.run([sys.executable, str(REPO / "bin" / "deck"), "sheet"], capture_output=True, text=True)

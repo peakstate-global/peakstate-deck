@@ -866,11 +866,14 @@ const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>'
   // No query string: ?export, ?audit and ?print show every build at once.
   await page.goto(url, { waitUntil: 'load' });
   await page.waitForFunction(() => customElements.get('deck-stage') && [...document.images].every((i) => i.complete));
-  // The nav pill and tap zones are chrome, not slide.
+  // The nav pill, tap zones and review layer (deck-comments.js, every part class .dcx) are chrome, not slide.
   await page.evaluate(() => {
     const st = document.createElement('style');
     st.textContent = '.overlay, .tapzones { display: none !important; }';
     document.querySelector('deck-stage').shadowRoot.appendChild(st);
+    const dx = document.createElement('style');
+    dx.textContent = '.dcx { display: none !important; }';
+    document.head.appendChild(dx);
   });
   const slides = await page.evaluate(() => [...document.querySelectorAll('deck-stage > section')].map((s, i) => ({
     i, label: s.getAttribute('data-screen-label') || '', built: !!s.querySelector('[data-build]'),
@@ -957,13 +960,13 @@ def sheet_main(argv: list[str]) -> None:
             print(f"the sheet run failed:\n{r.stderr[-1200:]}", file=sys.stderr)
             sys.exit(EXIT_REFUSED)
         pages = sorted(Path(t).glob("click-sheet-*.png"), key=lambda q: int(q.stem.rsplit("-", 1)[1]))
+        work = deck / "Working"
+        for old in work.glob("click-sheet-*.png"):      # a page the deck no longer fills, or no sheet at all
+            old.unlink()
         if not pages:
             print("no presented slide has a click build; nothing written", file=sys.stderr)
             sys.exit(EXIT_REFUSED)
-        work = deck / "Working"
         work.mkdir(exist_ok=True)
-        for old in work.glob("click-sheet-*.png"):      # a page the deck no longer fills
-            old.unlink()
         for q in pages:
             shutil.move(str(q), str(work / q.name))
             print(f"wrote Working/{q.name}")

@@ -523,7 +523,8 @@
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) lines.push('reduced motion is on: nothing animates, so nothing is measured', '');
       for (var k = 0; k < cards.length; k++) {
         var c = cards[k];
-        if (c.hasAttribute('data-hidden-src') || c.hasAttribute('data-hidden')) continue;
+        // data-deck-skip: presenting never reaches the slide, so its motion is not a problem.
+        if (c.hasAttribute('data-hidden-src') || c.hasAttribute('data-hidden') || c.hasAttribute('data-deck-skip')) continue;
         host.goTo(k);
         await frame();
         var label = c.getAttribute('data-screen-label') || '';
