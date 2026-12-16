@@ -12,6 +12,7 @@
   [data-build] { transition: opacity .5s; }
   [data-build].late { transition: opacity 2s 6s; }
   [data-build][data-built].loop { animation: pulse 2s infinite; }
+  .bob { animation: pulse 2s infinite; }   /* runs from slide arrival while still hidden, like .mx-bob */
 </style>
 </head>
 <body>
@@ -23,6 +24,7 @@
   <section data-slide-id="loop" data-screen-label="Click loop"><div class="dot loop" data-build></div></section>
   <section data-slide-id="skipped" data-screen-label="Click skipped" data-deck-skip><div class="dot late" data-build></div></section>
   <section data-slide-id="ambient" data-screen-label="Click ambient"><div data-ambient><div class="dot loop" data-build></div></div></section>
+  <section data-slide-id="bob" data-screen-label="Click bob"><div data-ambient><div class="dot" data-build></div><div class="dot" data-build><div class="dot bob"></div></div></div></section>
 </deck-stage>
 <script src="deck-stage.js"></script>
 <script src="deck-tools.js"></script>

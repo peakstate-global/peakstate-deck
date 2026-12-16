@@ -503,12 +503,14 @@
     var motionAudit = async function () {
       await customElements.whenDefined('deck-stage');
       var lines = [], bad = 0;
-      // The verdict on slide c's animations, leaving out those in `skip`.
+      // A build not yet shown hides its motion: that motion belongs to the click that shows it.
+      var hidden = function (t) { return !!t.closest('[data-build]:not([data-built])'); };
+      // The verdict on slide c's visible animations, leaving out those in `skip`.
       var measure = function (c, skip) {
         var end = 0, loops = 0, ambient = 0;
         document.getAnimations().forEach(function (a) {
           var t = a.effect && a.effect.target;
-          if (!t || !c.contains(t) || skip.has(a)) return;
+          if (!t || !c.contains(t) || skip.has(a) || hidden(t)) return;
           var ct = a.effect.getComputedTiming();
           if (ct.endTime === Infinity) { if (t.closest('[data-ambient]')) ambient++; else loops++; }
           else end = Math.max(end, ct.endTime);
@@ -531,7 +533,11 @@
         lines.push(pad2(k + 1) + ' ' + measure(c, new Set()) + '  [' + label + ']');
         // Click builds: each click lands what runs, then starts its own motion.
         for (var n = 1; host.peek(1).kind === 'reveal'; n++) {
-          var before = new Set(document.getAnimations());
+          // Seen already: what ran visibly before the click. A hidden loop counts when it shows.
+          var before = new Set(document.getAnimations().filter(function (a) {
+            var t = a.effect && a.effect.target;
+            return t && !hidden(t);
+          }));
           host.next();
           await frame();
           lines.push('     click ' + n + ' ' + measure(c, before) + '  [' + label + ', click ' + n + ']');

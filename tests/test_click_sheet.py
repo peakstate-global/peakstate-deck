@@ -143,7 +143,16 @@ try:
     check(r.returncode == 1 and not (flat / "Working" / "click-sheet-1.png").exists(),
           f"no builds left removes the old sheets: exit {r.returncode}")
     (flat / "index.html").unlink()
+    # A refused rerun still clears the old sheets: none is taken as current.
+    (flat / "Working" / "click-sheet-1.png").write_bytes(b"stale")
     check(sheet(flat).returncode == 1, "no index.html refuses")
+    check(not (flat / "Working" / "click-sheet-1.png").exists(), "a refused run removes the old sheets")
+    # No playwright under the node root: refused, old sheets gone.
+    (d / "Working" / "click-sheet-1.png").write_bytes(b"stale")
+    r = subprocess.run([sys.executable, str(REPO / "bin" / "deck"), "sheet", str(d)], capture_output=True,
+                       text=True, env=dict(os.environ, DECK_NODE_ROOT=str(tmp)))
+    check(r.returncode == 1 and not (d / "Working" / "click-sheet-1.png").exists(),
+          f"no playwright refuses and removes the old sheets: exit {r.returncode}")
     r = subprocess.run([sys.executable, str(REPO / "bin" / "deck"), "sheet"], capture_output=True, text=True)
     check(r.returncode == 2, f"no deck argument: exit {r.returncode}")
 finally:

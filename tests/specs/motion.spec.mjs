@@ -32,6 +32,10 @@ test('?motion steps every click build and flags late or unmarked motion a click 
   expect(click('Click loop', 1)).toMatch(/LOOP x1/);
   expect(click('Click ambient', 1)).toMatch(/1 ambient/);
   expect(click('Click ambient', 1)).not.toMatch(/LOOP/);
+  // A loop that runs while its build is hidden belongs to the click that shows it.
+  expect(report.split('\n').find((l) => l.includes('Click bob]'))).not.toMatch(/ambient/);
+  expect(click('Click bob', 1)).not.toMatch(/ambient/);
+  expect(click('Click bob', 2)).toMatch(/1 ambient/);
   expect(report).not.toContain('Click skipped');   // data-deck-skip: presenting never reaches it
   expect(report).toContain('2 PROBLEM(S)');
 });

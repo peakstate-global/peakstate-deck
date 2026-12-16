@@ -934,6 +934,9 @@ def sheet_main(argv: list[str]) -> None:
         print(f"usage error: sheet takes one deck folder\n\n{__doc__}", file=sys.stderr)
         sys.exit(EXIT_USAGE)
     deck = Path(argv[0]).expanduser().resolve()
+    work = deck / "Working"
+    for old in work.glob("click-sheet-*.png"):      # first: a refused or failed run leaves no stale page
+        old.unlink()
     index = deck / "index.html"
     if not index.is_file():
         print(f"{deck} has no index.html; run python3 build.py there first", file=sys.stderr)
@@ -960,9 +963,6 @@ def sheet_main(argv: list[str]) -> None:
             print(f"the sheet run failed:\n{r.stderr[-1200:]}", file=sys.stderr)
             sys.exit(EXIT_REFUSED)
         pages = sorted(Path(t).glob("click-sheet-*.png"), key=lambda q: int(q.stem.rsplit("-", 1)[1]))
-        work = deck / "Working"
-        for old in work.glob("click-sheet-*.png"):      # a page the deck no longer fills, or no sheet at all
-            old.unlink()
         if not pages:
             print("no presented slide has a click build; nothing written", file=sys.stderr)
             sys.exit(EXIT_REFUSED)
