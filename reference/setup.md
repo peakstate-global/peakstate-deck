@@ -381,3 +381,22 @@ by that character's string. `reference/prompts.example.json` is a neutral starti
   clean default.
 - A deck carries its kit's `theme.json`, so switching the active kit never changes a deck
   already made.
+
+### Concepts, contact sheets and final art
+
+All three need an illustrated deck and `Working/prompts.json`.
+
+- `bin/deck concepts <deck> <spec.json>`: a JSON list of `{"id", "prompt"}`. Draws 1K concepts to
+  `Working/concepts/<id>.png`, four calls at a time. `{CHARACTER:<name>}` in a prompt becomes that
+  entry of `prompts.json`.
+- `bin/deck contact <deck> <folder> [ids]`: contact sheets in `Working/contact-<n>.png`, three
+  columns of 640x360 with the id over each image, at most 15 images a sheet. A relative folder is
+  read from inside the deck.
+- `bin/deck final <deck> <spec.json>`: rows are `{"id", "extra"?}` (a 2K redraw of the concept with
+  the slide text removed) or `{"id", "fresh": true, "prompt"}`. Writes `Working/final/<id>.png`
+  (2720x1530), `art/<id>/plate.png` (1920x1080, the only resize) and `art/<id>.webp`.
+
+Each output has a `<id>.json` sidecar holding a hash of the whole prompt, model, quality and
+reference image. A re-run skips an output only when the hash matches and the image decodes, so a
+changed prompt, style or concept redraws. Every call is reserved on `art/tasks.jsonl` first, and a
+run that could pass the cap stops before any call.
