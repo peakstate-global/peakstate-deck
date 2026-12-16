@@ -18,10 +18,11 @@ import sys
 from pathlib import Path
 
 KINDS = {"sequence": "Sequence", "one": "One slide", "set": "Set"}
+# "DECIDE" makes brief-lint.py run its decision-crux rule: the crux must carry a number.
 HOW = {
-    "sequence": "Pick one option. Its concepts run as consecutive slides, in the order shown.",
-    "one": "Pick one option. It becomes one slide.",
-    "set": "Pick every option to keep. Each one becomes a slide.",
+    "sequence": "DECIDE: Pick one option. Its concepts run as consecutive slides, in the order shown.",
+    "one": "DECIDE: Pick one option. It becomes one slide.",
+    "set": "DECIDE: Pick every option to keep. Each one becomes a slide.",
 }
 LETTERS = "abcdefghijklmnopqrstuvwxyz"
 TODO = "TODO(crux)"
@@ -101,9 +102,10 @@ def build(deck: Path, steps: list[dict]) -> str:
         "",
     ]
     for n, s in enumerate(steps, 1):
+        pick = ("Every option kept and why, in one line" if s["kind"] == "set"
+                else "The recommended option and why, in one line")
         head += [f"Q{n} {KINDS[s['kind']]}: {s['question']}",
-                 f": {TODO} The recommended option and why, in one line. A choice made at a tie is "
-                 "reported as a tie and is not recommended.", ""]
+                 f": {TODO} {pick}. A choice made at a tie is reported as a tie and is not recommended.", ""]
     head += ["# The questions", "",
              "Each question is one outline step. The images under it are the concepts its options name.", ""]
     body = []
@@ -158,18 +160,19 @@ def render(deck: Path) -> tuple[bool, list[str]]:
         msgs.append(f"not ready: {why}, so only the markdown was written. Install it and run "
                     "bin/deck select-brief <deck> to render the HTML.")
         return False, msgs + _drop_stale(deck, html)
-    # A draft with placeholders is not a review round: build-brief.mjs would record it, and the
-    # filled brief would then show the TODO text struck through as round 2. Keep the history as it
-    # was before this build, minus any history a placeholder build left.
+    # Only a ready brief may change round history: build-brief.mjs records every build, so a draft
+    # with placeholders or lint defects would become a round and the first ready brief would diff
+    # against it. Restore the history as it was before this build, minus any placeholder history.
     side = html.with_name(html.name + ".rounds.json")
     kept = side.read_text() if side.is_file() else None
     if kept is not None and TODO in kept:
         side.unlink()
         kept = None
-    r = subprocess.run([node, str(builder), str(md), str(html)], capture_output=True, text=True)
-    if left:
+    def restore():
         side.write_text(kept) if kept is not None else side.unlink(missing_ok=True)
+    r = subprocess.run([node, str(builder), str(md), str(html)], capture_output=True, text=True)
     if r.returncode != 0:
+        restore()
         msgs.append(f"not ready: build-brief.mjs failed: {(r.stderr or r.stdout).strip()[-400:]}")
         return False, msgs + _drop_stale(deck, html)
     msgs.append(f"wrote {html.relative_to(deck)}")
@@ -183,7 +186,10 @@ def render(deck: Path) -> tuple[bool, list[str]]:
     elif not left:
         msgs.append(lint_out)
         msgs.append(f"ready: {html.relative_to(deck)}")
-    return not left and lr.returncode == 0, msgs
+    ready = not left and lr.returncode == 0
+    if not ready:
+        restore()
+    return ready, msgs
 
 
 def _drop_stale(deck: Path, html: Path) -> list[str]:

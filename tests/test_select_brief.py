@@ -91,6 +91,11 @@ if len(qs) == 3:
     check(not re.search(r"^!\[\s*(\w\)|\d+)\s*\]", md, re.M), "no letter or digit captions")
 check("## Answers" in md and md.count("TODO(crux)") >= 7, "answers block, verdict and cruxes are placeholders")
 check("—" not in md, "no em dash in the generated markdown")
+ans = md.split("## Answers", 1)[1].split("# The questions", 1)[0]
+check(re.search(r"^Q1 .*\n: TODO\(crux\) The recommended option", ans, re.M) is not None, f"pick step answer asks for one option: {ans[:300]}")
+check(re.search(r"^Q3 .*\n: TODO\(crux\) Every option kept", ans, re.M) is not None, f"set step answer asks for every option kept: {ans[-300:]}")
+if len(qs) == 3:
+    check(all("DECIDE" in q for q in qs), "every selection question is marked DECIDE for the crux lint")
 uri = re.search(r"data:image/jpeg;base64,([A-Za-z0-9+/=]+)", md).group(1)
 im = Image.open(io.BytesIO(base64.b64decode(uri)))
 check(im.format == "JPEG" and im.width <= 1376 and im.height <= 800, f"thumbnail JPEG within 1376x800: {im.size}")
@@ -146,9 +151,14 @@ if (skill / "assets/build-brief.mjs").is_file() and shutil.which("node"):
     check(html.is_file(), f"HTML rendered: {r.stdout}{r.stderr[-300:]}")
     check(r.returncode == 6 and "TODO(crux)" in r.stdout + r.stderr and "ready" in r.stdout + r.stderr,
           f"placeholders block ready: rc={r.returncode} {r.stdout}{r.stderr[-300:]}")
-    filled = re.sub(r"TODO\(crux\)[^\n]*", "Keep 3 concepts at about US$0.15 each for the 2K redraw.",
-                    md_path.read_text())
-    md_path.write_text(filled)
+    # a qualitative crux (no number) is not ready, and records no round
+    vague = re.sub(r"TODO\(crux\)[^\n]*", "Keep the clearest concepts for the redraw.", md_path.read_text())
+    md_path.write_text(vague)
+    r = deck_cmd("select-brief", deck, extra_env=real_env)
+    check(r.returncode == 6 and "decision-crux" in r.stdout, f"qualitative crux is not ready: rc={r.returncode} {r.stdout}{r.stderr[-300:]}")
+    check(not side.exists(), "a draft that fails lint keeps no round history")
+    md_path.write_text(vague.replace("Keep the clearest concepts for the redraw.",
+                                     "Keep 3 concepts at about US$0.15 each for the 2K redraw."))
     r = deck_cmd("select-brief", deck, extra_env=real_env)
     check(r.returncode == 0 and "ready" in r.stdout, f"filled brief renders and lints clean: {r.stdout}{r.stderr[-400:]}")
     rounds = json.loads(side.read_text())["rounds"] if side.exists() else []
@@ -156,6 +166,13 @@ if (skill / "assets/build-brief.mjs").is_file() and shutil.which("node"):
     check("TODO(crux)" not in html.read_text(), "no struck-through placeholder in the ready HTML")
     lint = subprocess.run([sys.executable, str(skill / "assets/brief-lint.py"), str(html)], capture_output=True, text=True)
     check(lint.returncode == 0, f"brief-lint clean: {lint.stdout}")
+    # a later draft that fails lint leaves round history exactly as it was. (A qualitative crux
+    # would not do here: the round diff keeps the old numbered text, which the linter counts.)
+    before = side.read_text() if side.exists() else None
+    md_path.write_text(md_path.read_text() + "\n# Loose end\n")
+    r = deck_cmd("select-brief", deck, extra_env=real_env)
+    check(r.returncode == 6 and (side.read_text() if side.exists() else None) == before,
+          f"a lint-failing draft does not change round history: rc={r.returncode} {r.stdout[-300:]}")
 else:
     print("skip: peakstate-brief or node not installed, render-and-lint half not run")
 
