@@ -5,6 +5,9 @@
     bin/deck check-layers <deck-dir>
     bin/deck etch <deck-dir> <art-id>
     bin/deck etch --setup
+    bin/deck concepts <deck-dir> <spec.json>
+    bin/deck contact <deck-dir> <image-folder> [id ...]
+    bin/deck final <deck-dir> <spec.json>
     bin/deck sheet <deck-dir>
     bin/deck layers <deck-dir> <flat-image> --name <stem> [--quality 1K|2K|4K]
                     [--force] [--task-log <file>] [--cap <usd>]
@@ -1011,7 +1014,36 @@ def etch_main(argv: list[str]) -> None:
     sys.exit(0 if audit["ok"] else EXIT_SPLIT_FAILED)
 
 
+def concepts_main(cmd: str, argv: list[str]) -> None:
+    """bin/deck concepts|final <deck> <spec.json>, bin/deck contact <deck> <folder> [ids] (SPEC S5)."""
+    if len(argv) < 2 or (cmd != "contact" and len(argv) != 2) or any(a.startswith("-") for a in argv):
+        print(f"usage error: {cmd} takes a deck folder and a "
+              f"{'folder, then ids' if cmd == 'contact' else 'spec.json'}\n\n{__doc__}", file=sys.stderr)
+        sys.exit(EXIT_USAGE)
+    sys.path.insert(0, str(REPO / "scripts"))
+    need_pillow()
+    import concepts
+    import spend_ledger
+    deck = Path(argv[0]).expanduser().resolve()
+    try:
+        spend_ledger.require_illustrated(deck)
+        if cmd == "contact":
+            for p in concepts.contact(deck, Path(argv[1]).expanduser(), argv[2:] or None):
+                print(f"wrote {p.relative_to(deck)}")
+            return
+        drawn, cached, failed = concepts.run(deck, Path(argv[1]).expanduser(), cmd, gen_image_dir() / "generate.py")
+    except (concepts.ConceptError, spend_ledger.LedgerError) as e:
+        print(f"{cmd}: {e}", file=sys.stderr)
+        sys.exit(EXIT_REFUSED)
+    print(f"drawn {len(drawn)}, cached {len(cached)}, failed {len(failed)}")
+    for f in failed:
+        print(f"FAILED {f}", file=sys.stderr)
+    sys.exit(EXIT_GEN_FAILED if failed else 0)
+
+
 def main(argv: list[str]) -> None:
+    if len(argv) >= 1 and argv[0] in ("concepts", "contact", "final"):
+        return concepts_main(argv[0], argv[1:])
     if len(argv) >= 1 and argv[0] == "check-layers":
         return check_layers_main(argv[1:])
     if len(argv) >= 1 and argv[0] == "etch":
