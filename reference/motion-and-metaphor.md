@@ -90,11 +90,79 @@ instead of cutting.** The audience should feel they move through one world, not 
 - **Zoom into a detail.** Key the detail on both slides, small on the first and large on the
   second, with `data-morph-scale`. The next slide is the inside of the thing the audience was
   looking at.
+- **Never morph a word only because it repeats.** Key an element when it is the same object on
+  both slides. A word that appears twice is two words; joining them sends one slide's text flying
+  to a place it does not belong.
 - **Keep the immersive move for continuity.** A section change is a real change of place, so it
   pushes or cuts. Immersion between unrelated slides is arbitrary motion.
 - **Distant callbacks.** When a later slide answers an earlier one (a problem board and its answer
   board), make them neighbours, or repeat the earlier board just before the answer so the pair can
   morph.
+
+## Camera moves (a recipe, not runtime code)
+
+A camera move makes layers of one scene travel at different rates, so near things go further than
+far ones (parallax by scale). The runtime does not ship one: a deck writes it with the Web
+Animations API on its own layers. The numbers below come from a 44-slide illustrated deck; treat
+them as a starting point and measure your own scene.
+
+**When.** One hero move per deck (the framework slide or the close), and a gentle dolly only where
+slides share a scene. Click step-builds carry the rest. A move needs the art split into layers
+(`bin/deck layers`, about US$0.16 for a three-layer split at 2K), so it costs money and it is the
+motion most exposed to a screen-share's dropped frames. Test it on the receiving screen first.
+
+**Rules for every camera move.**
+
+- Animate `transform` and `opacity` of whole layers, in plate coordinates. Never resize the art.
+- Each layer is its own scale about one focus point: far plane least, near plane most.
+- Everything lands on the settled frame (`translate(0,0) scale(1)`), which is plain CSS. Going
+  back, print, `?export`, `?audit` and reduced motion show that settled frame, with no replay.
+- A key press or click during the move finishes every run at once. The presenter is never blocked.
+- The move counts as foreground motion: it settles inside the 7 second rule (design for 5), and
+  `?motion` must read it as arrival motion. A long move (the close, below) is the one exception
+  and gets its own timing check.
+- Fall back to the melt when the previous slide is the one that already holds the same art.
+
+**Dolly (the hook slides).** The camera moves forward on one scene. Give each layer a depth `d`
+(0 plate, 1 cut-outs, 2 words) and a focus point (`1300 540` in 1920x1080 plate pixels unless the
+slide names another). Words arrive by their own family, not by the dolly.
+
+| Part | Out (old slide) | In (new slide) |
+|---|---|---|
+| Scale | 1 to 1.1 + 0.12 d | 0.9 - 0.06 d to 1 |
+| Blur | 0 to 2 + 2 d px | none |
+| Opacity | 1 to 0 | 0 to 1 |
+| Duration | 620 + 40 d ms, ease-in | 900 + 120 d ms, ease-out, 120 ms delay |
+| Origin | the focus point, measured per layer | the same |
+
+**Swoop (one hero slide).** Arriving forward, the camera starts high above the subject and dives
+to the composed frame in 2.8 s with `cubic-bezier(.22,.8,.18,1)` and `fill: backwards`.
+
+| Layer | Start (translate, scale) | Duration |
+|---|---|---|
+| Far (sky, range) | 0, 140 px, 1.35 | 2.4 s |
+| Middle (mountain) | -260, 520 px, 2.6 | 2.8 s |
+| Near (climbers) | -900, 1400 px, 4.2, opacity 0 until 35% of the move | 3.1 s |
+| Haze (paper mist between far and middle) | opacity .95, scale 1.6 to opacity 0, scale 1 | 2.2 s, ease-out |
+
+The title lands as the camera settles (mark it settled 0.5 s before the end). Arriving from a
+slide that already shows the same frame, skip the swoop and settle at once.
+
+**Section titles that fly into one part.** Reuse the swoop's layers. Each sits in a rig whose
+transform is the settled frame at its own scale about the target (2.2x, or 1.7x where a flag or
+summit must stay in frame). The flight takes 1.7 s, the sharp copy is a circle mask over a soft
+faded copy, and the focus pulls in during the last 0.7 s. Clip the overscanned layers with
+`clip-path` so `?audit` reads no overflow. A 2560 px layer holds up at 2.2x at 1920x1080, so no
+close-up needs redrawing.
+
+**A long closing glide.** The camera eases out over 2.35 s after a 0.36 s delay, then a slower
+10.8 s glide continues across six planes, each change of scale pivoting at the same point so the
+route stays continuous. Give each plane its own finish check (between 12.7 s and 14 s after
+arrival in the reference) and let the 7 second check cover everything else on the slide.
+
+**Counter-metric.** The thing a camera move buys is how alive the deck feels. Its counter-metric is
+the seconds of foreground motion after a slide arrives or after a click. If that number rises, the
+deck is performing more and persuading less.
 
 ## Match the motion to the metaphor
 

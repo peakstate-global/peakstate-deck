@@ -245,6 +245,20 @@ deck-stage > section:is(.dark, .meta, .exercise) {
 sup.cite { font-size: .62em; color: var(--deck-accent); padding-left: 2px; vertical-align: super; }
 .refs + .pblock { margin-top: 24px; }
 
+/* References, two columns, with the provenance block set small under the list.
+   The default for an illustrated deck: .refgrid holds two .apa lists (the second
+   continues the numbering with --ref-from) and the .prov block sits in the
+   right column under its list. */
+.refgrid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 56px; align-items: start; }
+.refgrid .apa { counter-reset: r var(--ref-from, 0); }
+.refgrid .apa li { font-size: 15.5px; line-height: 1.22; margin-bottom: 5px; }
+.refgrid .apa a { word-break: break-all; }
+.prov { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 14px 0 0;
+  padding-top: 10px; border-top: 1px solid var(--line);
+  font-size: 12.5px; line-height: 1.32; color: var(--ink-2); }
+.prov dt { font-weight: 600; color: var(--ink); }
+.prov dd { margin: 0; white-space: pre-line; }
+
 /* ── the provenance block ──────────────────────────────────────────────────
    Four labels: Attribution, Accountable, Limitations, References. On the
    references page the References line is omitted, because that page is it.

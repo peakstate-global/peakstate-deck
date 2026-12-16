@@ -288,6 +288,25 @@ The **Detach notes** icon at the right of the mini toolbar opens or closes the p
 - Text size and the Sources toggle live in `deck-presenter-prefs`. Window position and dimensions live in `deck-presenter-window`. Neither record enters the review payload.
 - **Upgrade a deck made before this feature.** Copy the new `deck-comments.js` over the deck's copy, and copy the new `deck-stage.js` over the deck's copy if the deck never customised it (diff it against the previous skill version first). Do not touch `deck-tools.js` or the generated `index.html`. A deck with an old `deck-stage.js` still works: Detach says to update it.
 
+## Illustrated mode
+
+A deck of drawn pictures with live text on top and cut-out objects that move. **Drawn mode (HTML,
+CSS and SVG, no image calls) stays the default; use illustrated mode only when the user gives an
+image budget.** `bin/deck init <folder> --illustrated [--cap <usd>]` opts in (default cap US$15).
+The pipeline: evidence, `concepts`, `contact`, `select-brief`, `final`, build, `etch`, audit; each
+image costs about US$0.05, a mask edit US$0.05 to US$0.20 a slide. Read
+`reference/illustrated-mode.md` before starting: it has every command, cost, exit code and rule.
+
+**Delivery checks for an illustrated deck:** `bin/deck check-layers` passes, `?audit` is clean
+(`LAYER FAIL`, `LAYER STALE` and `PROVENANCE` all count), `?motion` is clean, and the click sheet
+(`bin/deck sheet`) was run and looked at. A pass on the layer checks does not prove a cut is
+complete.
+
+**The provenance block is the default on every references slide**, small under the list, with its
+Attribution and Accountable lines from the kit's `author.json` (`bin/deck provenance`).
+
+Never morph a word only because it repeats: key `data-morph` only on the same object on both slides.
+
 ## Install it into a deck
 
 
@@ -457,7 +476,8 @@ Open one when its line is true of the work in front of you; never preload them.
 | `reference/identity.md` | Slides moved or were renamed, or the deck has states |
 | `reference/authoring.md` | You are writing or generating the deck itself |
 | `reference/moments.md` | You are building or reviewing a deck's moments: the planning slide, demos, the S.T.A.R. moment, the optional confession, the offer or the close |
-| `reference/motion-and-metaphor.md` | You are planning, building or reviewing a deck's visuals, animation or transitions |
+| `reference/motion-and-metaphor.md` | You are planning, building or reviewing a deck's visuals, animation, transitions or camera moves |
+| `reference/illustrated-mode.md` | The user gave an image budget, or the deck has drawn art, cut-outs, layers or `deck.json` |
 | `reference/internals.md` | You edited `deck-comments.js` and need to know what must still hold |
 | `reference/powerpoint-export.md` | You are exporting to PowerPoint, changing the exporter, or a deck came back from it wrong |
 | `reference/setup.md` | The config folder does not exist on a deck request, or the user asks to change or add a brand kit |
