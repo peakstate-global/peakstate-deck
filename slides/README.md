@@ -213,6 +213,12 @@ asked. Then all four labels appear, and the references page footer reads
 slide replaces which, which is deck-internal bookkeeping the audience did not
 ask for.
 
+**Two reference columns, block underneath (the default for an illustrated deck).** `.refgrid` holds
+two `ol.apa` lists, the second with `style="--ref-from:<count of the first>"` so the numbering
+continues, and the `<dl class="prov">` block sits small under the right-hand list. The block is
+made by `bin/deck provenance` from the deck's `Working/author.json`; the fixture
+`tests/fixtures/deck-refs-prov.html` shows it, and `tests/specs/provenance.spec.mjs` measures it.
+
 **Attribution links what it names.** The skills used, where they have a public
 URL; the sidecar, **relatively** (`deck-name.html.sourced`), so the pair
 survives being moved or sent on. Never an absolute local path — it breaks for
@@ -356,12 +362,16 @@ plate, then each cut-out at its `x`, `y`, `w` and `h` from `cutouts.json`,
 never resized or moved. The scene is an `mx-develop` wrapper, so a
 choreography change develops the plate and leaves every build to its click.
 
+The files are PNG, as `bin/deck etch` writes them and `bin/deck check-layers` checks them: the
+audit hashes exactly these files, so nothing converts them to WebP. (A slide's whole-picture
+art, `art/<id>.webp` from `bin/deck final`, is WebP; the cut-out layers are not.)
+
 ```html
 <div class="mx-develop mx-scene" data-ambient>
-  <img class="mx-plate" src="art/<id>/clean.webp" alt="">
-  <img class="mx-cut mx-arrive" data-build src="art/<id>/<name>.webp" alt=""
+  <img class="mx-plate" src="art/<id>/clean.png" alt="">
+  <img class="mx-cut mx-arrive" data-build src="art/<id>/<name>.png" alt=""
        style="left:812px; top:430px; width:240px; height:310px">
-  <img class="mx-cut mx-sway" src="art/<id>/sign.webp" alt=""
+  <img class="mx-cut mx-sway" src="art/<id>/sign.png" alt=""
        style="left:1290px; top:164px; width:382px; height:201px; --mx-pivot:191px 5px">
 </div>
 ```
@@ -592,6 +602,10 @@ Signature matching — tag, classes and place among siblings — was built, ship
 moved headers, containers and words nobody asked to move, and morphing anything the text lays out
 around **reflows the line while it animates**, which reads as the layout tearing. Name the two or
 three things that should travel; nothing else moves.
+
+**Never morph a word only because it repeats.** Key an element only when it is the same object on
+both slides (the same stamp, the same drawing). A word that appears twice is two words, and
+joining them makes one slide's text fly across to a place it does not belong.
 
 | Attribute | Does |
 |---|---|

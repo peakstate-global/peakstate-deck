@@ -10,6 +10,8 @@
     bin/deck final <deck-dir> <spec.json>
     bin/deck select-brief <deck-dir> [<outline.json> [--force]]
     bin/deck sheet <deck-dir>
+    bin/deck provenance <deck-dir> --model <m> --spec <s> --date <d> --drew <text>
+                        --limitations <text>
     bin/deck layers <deck-dir> <flat-image> --name <stem> [--quality 1K|2K|4K]
                     [--force] [--task-log <file>] [--cap <usd>]
                     [--blink] [--blink-check <png>]
@@ -289,9 +291,12 @@ def init(target: Path, theme_name: str | None, illustrated: bool = False, cap: f
         # An authoring snapshot, so later commands never need to find the kit again.
         # A kit with no prompts.json still inits; concepts and final refuse later.
         (target / "Working").mkdir()
-        for name in ("prompts.json", "author.json"):
-            if theme_dir and (theme_dir / name).is_file():
-                shutil.copy2(theme_dir / name, target / "Working" / name)
+        if theme_dir and (theme_dir / "prompts.json").is_file():
+            shutil.copy2(theme_dir / "prompts.json", target / "Working" / "prompts.json")
+    # author.json feeds `bin/deck provenance` (the default on every references slide), any mode.
+    if theme_dir and (theme_dir / "author.json").is_file():
+        (target / "Working").mkdir(exist_ok=True)
+        shutil.copy2(theme_dir / "author.json", target / "Working" / "author.json")
 
     (target / "slides" / "01-title.html").write_text(slide)
     (target / "build.py").write_text(
@@ -1069,6 +1074,36 @@ def select_brief_main(argv: list[str]) -> None:
     sys.exit(0 if ready else EXIT_NOT_READY)
 
 
+def provenance_main(argv: list[str]) -> None:
+    """bin/deck provenance <deck> --model .. --spec .. --date .. --drew .. --limitations ..
+    Prints the <dl class="prov"> block from Working/author.json. Exit 0, 1 no author.json, 2 usage."""
+    keys = ("model", "spec", "date", "drew", "limitations")
+    vals, rest = {}, list(argv)
+    for k in keys:
+        if f"--{k}" in rest:
+            i = rest.index(f"--{k}")
+            if i + 1 >= len(rest):
+                break
+            vals[k] = rest[i + 1]
+            del rest[i:i + 2]
+    if len(rest) != 1 or len(vals) != len(keys) or rest[0].startswith("-"):
+        print(f"usage error: provenance takes a deck folder and all of --{' --'.join(keys)}\n\n{__doc__}", file=sys.stderr)
+        sys.exit(EXIT_USAGE)
+    sys.path.insert(0, str(REPO / "scripts"))
+    import provenance
+    try:
+        author = provenance.load_author(Path(rest[0]).expanduser().resolve())
+    except provenance.ProvenanceError as e:
+        print(f"provenance: {e}", file=sys.stderr)
+        sys.exit(EXIT_REFUSED)
+    try:
+        print(provenance.block(author, vals["model"], vals["spec"], vals["date"], vals["drew"],
+                               vals["limitations"]))
+    except provenance.ProvenanceError as e:
+        print(f"provenance: {e}", file=sys.stderr)
+        sys.exit(EXIT_REFUSED)
+
+
 def main(argv: list[str]) -> None:
     if len(argv) >= 1 and argv[0] == "select-brief":
         return select_brief_main(argv[1:])
@@ -1078,6 +1113,8 @@ def main(argv: list[str]) -> None:
         return check_layers_main(argv[1:])
     if len(argv) >= 1 and argv[0] == "etch":
         return etch_main(argv[1:])
+    if len(argv) >= 1 and argv[0] == "provenance":
+        return provenance_main(argv[1:])
     if len(argv) >= 1 and argv[0] == "sheet":
         return sheet_main(argv[1:])
     if len(argv) >= 1 and argv[0] == "layers":

@@ -1,0 +1,7 @@
+{
+  "model": "Model X",
+  "spec": "the fixture build spec",
+  "date": "1 January 2026",
+  "drew": "Illustrations drawn with an image model ([image skill](https://example.com/skill)); slide text set live in HTML. Sidecar: [deck.html.sourced](deck.html.sourced).",
+  "limitations": "One study is self-reported by the vendor. The count in slide 4 comes from press coverage."
+}
