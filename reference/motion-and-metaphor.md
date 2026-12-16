@@ -119,8 +119,8 @@ motion most exposed to a screen-share's dropped frames. Test it on the receiving
   back, print, `?export`, `?audit` and reduced motion show that settled frame, with no replay.
 - A key press or click during the move finishes every run at once. The presenter is never blocked.
 - The move counts as foreground motion: it settles inside the 7 second rule (design for 5), and
-  `?motion` must read it as arrival motion. A long move (the close, below) is the one exception
-  and gets its own timing check.
+  `?motion` must read it as arrival motion. Every camera move stays under seven seconds, the
+  close included (see the closing glide below).
 - Fall back to the melt when the previous slide is the one that already holds the same art.
 
 **Dolly (the hook slides).** The camera moves forward on one scene. Give each layer a depth `d`

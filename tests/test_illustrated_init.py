@@ -74,11 +74,12 @@ shutil.rmtree(root)
 root = fresh()
 init(root, "--theme", "tidewell")
 before = listing(root / "deck")
-check("deck.json" not in before and "Working" not in before, f"no flag adds nothing: {before}")
+check("deck.json" not in before and "Working/prompts.json" not in before
+      and "Working/author.json" in before, f"no flag adds only the author snapshot: {before}")
 shutil.rmtree(root / "deck")
 init(root, "--theme", "tidewell", "--illustrated")
-check(sorted(set(listing(root / "deck")) - set(before)) == ["Working", "Working/author.json", "Working/prompts.json", "deck.json"],
-      "the flag adds only deck.json and Working/")
+check(sorted(set(listing(root / "deck")) - set(before)) == ["Working/prompts.json", "deck.json"],
+      "the flag adds only deck.json and prompts.json")
 shutil.rmtree(root)
 
 # bad cap

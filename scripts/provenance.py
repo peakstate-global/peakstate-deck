@@ -45,7 +45,7 @@ def load_author(deck):
     try:
         data = json.loads(path.read_text())
     except (OSError, ValueError):
-        raise ProvenanceError(f"no readable {path.name} in Working/: add author.json to the kit and re-init")
+        raise ProvenanceError(f"no readable {path.name} in Working/: copy the kit's author.json into this deck's Working/ (bin/deck init does it for new decks)")
     if not isinstance(data, dict) or not all(isinstance(data.get(k), str) and data[k].strip()
                                              for k in ("author", "attribution_lead")):
         raise ProvenanceError("author.json needs non-empty text for author and attribution_lead")

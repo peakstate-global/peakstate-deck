@@ -291,9 +291,12 @@ def init(target: Path, theme_name: str | None, illustrated: bool = False, cap: f
         # An authoring snapshot, so later commands never need to find the kit again.
         # A kit with no prompts.json still inits; concepts and final refuse later.
         (target / "Working").mkdir()
-        for name in ("prompts.json", "author.json"):
-            if theme_dir and (theme_dir / name).is_file():
-                shutil.copy2(theme_dir / name, target / "Working" / name)
+        if theme_dir and (theme_dir / "prompts.json").is_file():
+            shutil.copy2(theme_dir / "prompts.json", target / "Working" / "prompts.json")
+    # author.json feeds `bin/deck provenance` (the default on every references slide), any mode.
+    if theme_dir and (theme_dir / "author.json").is_file():
+        (target / "Working").mkdir(exist_ok=True)
+        shutil.copy2(theme_dir / "author.json", target / "Working" / "author.json")
 
     (target / "slides" / "01-title.html").write_text(slide)
     (target / "build.py").write_text(
