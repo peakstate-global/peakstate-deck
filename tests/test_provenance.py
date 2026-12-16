@@ -60,9 +60,9 @@ out = run(tmp / "drawn", argv).stdout
 check("approved slide concepts" not in out and "from the fixture build spec (1 January 2026)." in out, f"drawn wording: {out}")
 
 # balanced parentheses in a link target survive
-wargv = [a if not a.startswith("Illustrations") else "[W](https://en.wikipedia.org/wiki/Foo_(bar)) done" for a in argv]
+wargv = [a if not a.startswith("Illustrations") else "[W](https://example.com/wiki/Foo_(bar)) done" for a in argv]
 out = run(tmp / "d", wargv).stdout
-check('<a href="https://en.wikipedia.org/wiki/Foo_(bar)">W</a> done' in out, f"balanced parens: {out}")
+check('<a href="https://example.com/wiki/Foo_(bar)">W</a> done' in out, f"balanced parens: {out}")
 
 # a blank author is refused
 (tmp / "d" / "Working" / "author.json").write_text('{"author": " ", "attribution_lead": "x"}')
