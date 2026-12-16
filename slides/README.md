@@ -438,6 +438,25 @@ deck has no `cutouts.json`. It needs Pillow and runs under the exporter venv.
 - **What a pass does not say.** It cannot see ink left on the clean plate, and a point prompt
   that cuts one person of a crowd passes. A pass is not "the cut is correct".
 
+### `?audit` and the layer record
+
+A page opened from `file://` cannot hash its own images, so `build.py` does it. It inlines a
+`<script id="deck-audit">` block holding two maps: `expected` (the `slides` of
+`art/layers-audit.json`) and `current` (the sha256 of each `art/<id>/cutouts.json` and every file
+it names, hashed at build time, keyed as check-layers keys them). `?audit` compares the two and
+adds lines to its report, each counted as a problem:
+
+- **`LAYER FAIL <id>`**: check-layers failed that slide; its reasons follow.
+- **`LAYER STALE <id>`**: a file changed, appeared or went missing since check-layers ran, or the
+  slide has no record. Run `bin/deck check-layers`, then `build.py` again.
+- **`PROVENANCE`**: `deck.json` says illustrated and there is no `Working/author.json`, so the
+  deck has no accountable person.
+
+A deck with no `cutouts.json` and no illustrated `deck.json` gets no block, and its report is
+unchanged. `build.py` is copied into each deck by `bin/deck init`, so **a deck made before this
+check has the old build and no layer lines**: copy `build.py` from a freshly inited deck (keep
+your `TITLE` and `HEAD`) to get them.
+
 ## Slides a delivery does not use
 
 Mark them in the generator rather than deleting them:

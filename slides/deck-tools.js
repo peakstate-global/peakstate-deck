@@ -435,6 +435,47 @@
                '  [' + (c.getAttribute('data-screen-label') || '') + ']' +
                (over > 1 ? '  <- ' + culprit : ''));
     });
+    /* LAYER FAIL / LAYER STALE / PROVENANCE. build.py inlines #deck-audit only
+       for a deck with cut-outs or in illustrated mode, so a drawn deck reads
+       exactly as before. The page cannot hash files under file://; build.py
+       did that, and this only compares the two maps.
+         LAYER FAIL   check-layers failed this slide's cut-outs
+         LAYER STALE  a file changed (or appeared) since check-layers ran, or
+                      the slide has no check-layers record at all
+         PROVENANCE   an illustrated deck with no accountable author */
+    var ad = document.getElementById('deck-audit');
+    if (ad) {
+      var A = JSON.parse(ad.textContent), L = A.layers || {};
+      var exp = L.expected || {}, cur = L.current || {};
+      // Union of both maps: a slide whose cutouts.json was deleted is only in `expected`.
+      var ids = Object.keys(exp).concat(Object.keys(cur).filter(function (id) { return !(id in exp); }));
+      ids.sort().forEach(function (id) {
+        var rec = exp[id];
+        if (!rec) { bad++; out.push('   ! LAYER STALE ' + id + ': no check-layers record; run bin/deck check-layers'); return; }
+        var was = rec.files || {}, now = cur[id] || {}, changed = [];
+        // A failing check can stop before it hashes every file, so a file the
+        // record never saw is not news on a failing record.
+        Object.keys(now).forEach(function (f) { if (now[f] !== was[f] && (rec.ok || f in was)) changed.push(f); });
+        Object.keys(was).forEach(function (f) { if (!(f in now)) changed.push(f); });
+        if (changed.length) {
+          bad++;
+          out.push('   ! LAYER STALE ' + id + ': ' + changed.join(', ') +
+                   ' changed since check-layers ran; run it again');
+        }
+        if (!rec.ok) {
+          bad++;
+          var why = (rec.reasons || []).map(function (r) {
+            return r.check + (r.cutout ? ' [' + r.cutout + ']' : '') + ' ' + r.reason;
+          });
+          out.push('   ! LAYER FAIL ' + id + ': ' + (why.join('; ') || 'check-layers failed'));
+        }
+      });
+      if (A.provenance) {
+        bad++;
+        out.push('   ! PROVENANCE no accountable author: add author.json to the kit and re-init, ' +
+                 'or put one in Working/author.json, then rebuild');
+      }
+    }
     out.push('', bad ? bad + ' PROBLEM(S)' : 'all ' + cards.length + ' slides clean');
     var report = out.join('\n');
     console.log(report);
