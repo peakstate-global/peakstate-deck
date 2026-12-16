@@ -123,6 +123,18 @@ def load_spec(art: Path) -> dict:
                 cut["box"] = cut["prompt_box"]
         cuts.append(cut)
     fills = {}
+    inputs = {Path(plate).stem.lower()}
+    for c, raw_c in zip(cuts, raw["cutouts"]):
+        if c["kind"] == "layer":
+            inputs.add(Path(raw_c["prompt"]["layer"]).stem.lower())
+    for f_ in raw.get("fill", []):
+        w_ = f_.get("with") if isinstance(f_, dict) else None
+        if isinstance(w_, dict) and isinstance(w_.get("layer"), str):
+            inputs.add(Path(w_["layer"]).stem.lower())
+    for c in cuts:
+        if c["name"].lower() in inputs:
+            raise EtchError(f"cut-out {c['name']}: its output file would overwrite an input of the same name "
+                            "(the plate, a prompt layer or a fill layer). Rename the cut-out.")
     for f_ in raw.get("fill", []):
         if not isinstance(f_, dict) or f_.get("region") not in seen:
             raise EtchError(f"fill entry {f_!r}: \"region\" must name a cut-out")

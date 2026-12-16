@@ -52,11 +52,6 @@ def etch_python(data: Path) -> Path:
     return Path(data) / "etch-venv" / "bin" / "python"
 
 
-def _hf_download(repo: str, rev: str, name: str, dest: Path) -> None:
-    from huggingface_hub import hf_hub_download   # in the etch venv only
-    hf_hub_download(repo, name, revision=rev, local_dir=str(dest))
-
-
 def build_venv(data: Path, run=subprocess.run) -> None:
     """Make <data>/etch-venv with PyTorch. Tries the python running bin/deck first (PyTorch 2.15 ran on
     3.15 in the ticket 05 build), then 3.12, the version the spike used."""
@@ -78,7 +73,7 @@ def build_venv(data: Path, run=subprocess.run) -> None:
                      "Install uv (https://docs.astral.sh/uv/) and run `bin/deck etch --setup` again.")
 
 
-def setup(data: Path, download=_hf_download, run=subprocess.run, pins=None, venv_ok=None) -> list[str]:
+def setup(data: Path, download=None, run=subprocess.run, pins=None, venv_ok=None) -> list[str]:
     """Build the etch venv when it is missing, then fetch every pinned file that is missing or wrong.
     Returns the files it downloaded (empty on an idempotent second run)."""
     data = Path(data)
@@ -88,6 +83,11 @@ def setup(data: Path, download=_hf_download, run=subprocess.run, pins=None, venv
         print("Building the etch venv (PyTorch, about 1 GB)...", file=sys.stderr)
         build_venv(data, run)
     pins = PINS if pins is None else pins
+    if download is None:   # huggingface_hub lives in the etch venv, not in the python running bin/deck
+        def download(repo, rev, name, dest):
+            code = "import sys; from huggingface_hub import hf_hub_download as h; h(sys.argv[1], sys.argv[2], revision=sys.argv[3], local_dir=sys.argv[4])"
+            if run([str(etch_python(data)), "-c", code, repo, name, rev, str(dest)]).returncode != 0:
+                raise SystemExit(f"download of {name} failed under the etch venv.")
     fetched = []
     for repo, rev, folder, name, want in pins:
         f = models / folder / name

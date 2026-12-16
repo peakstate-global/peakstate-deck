@@ -191,6 +191,28 @@ try:
         check("sha256" in str(e) and not (Path(tmp) / "data2" / "models" / "m" / "a.bin").exists(), "a bad download is removed and named")
     check(len({p[3] + p[2] for p in etch_models.PINS}) == 9 and all(len(p[4]) == 64 for p in etch_models.PINS), "nine pinned files with sha256")
 
+    # 7b. a clean install downloads under the etch interpreter, never the calling one
+    ran = []
+    class _R: returncode = 0
+    try:
+        etch_models.setup(Path(tmp) / "data3", None, run=lambda c, **k: (ran.append(c), _R())[1], pins=pins[:1], venv_ok=True)
+    except SystemExit:
+        pass   # the stub writes no file, so the sha256 check stops it after the call under test
+    check(ran and ran[0][0] == str(etch_models.etch_python(Path(tmp) / "data3")), f"download runs under the etch python: {ran}")
+
+    # 7c. a cut-out name that matches an input filename stem is refused, case-insensitively
+    for nm, extra_spec in (("Plate2", {"plate": "plate2.png"}), ("Hint", None), ("FILL1", None)):
+        sp = {"cutouts": [{"name": nm, "prompt": {"layer": "hint.png"}}],
+              "fill": [{"region": nm, "with": {"layer": "fill1.png"}}]}
+        if extra_spec: sp.update(extra_spec)
+        mk = lambda p: make_plate(p)
+        d2, a2 = deck_with(tmp, sp, extra={"hint.png": mk, "fill1.png": mk}, name="clash" + nm, plate=sp.get("plate", "plate.png"))
+        try:
+            etch.etch(d2, "clash" + nm, Fake([])); check(False, f"{nm} must be refused")
+        except etch.EtchError as e:
+            check("input" in str(e), f"{nm} refused with a clear error: {e}")
+        check((a2 / "hint.png").is_file() and (a2 / "fill1.png").is_file(), "inputs untouched")
+
     # 8. a normal run with no models refuses and names --setup; it never touches the network
     env = dict(os.environ, XDG_DATA_HOME=str(Path(tmp) / "nodata"))
     r = subprocess.run([sys.executable, str(REPO / "bin" / "deck"), "etch", str(deck), "s1"], capture_output=True, text=True, env=env)
