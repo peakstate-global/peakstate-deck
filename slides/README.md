@@ -409,6 +409,35 @@ turns about it too.
   loop with each cut-out at rest where the plate drew it, every build shown
   (print, `?export`, `?audit`), and snow and steam hidden.
 
+### `cutouts.json` and `bin/deck check-layers`
+
+`bin/deck etch` writes `art/<id>/cutouts.json` beside `clean.png` and one PNG per cut-out:
+
+```json
+{"plate": {"file": "plate.png", "sha256": "...", "w": 1920, "h": 1080},
+ "clean": {"file": "clean.png", "sha256": "..."},
+ "cutouts": [{"name": "sign", "x": 590, "y": 290, "w": 312, "h": 312,
+              "file": "sign.png", "sha256": "...", "prompt_box": [594, 294, 906, 606]}]}
+```
+
+`x`, `y`, `w`, `h` place the cut-out on the 1920x1080 plate. `prompt_box` is the box prompt
+(optional for a point or layer prompt). Cut-out alpha is hard: one bit, no soft ramp.
+
+`bin/deck check-layers <deck>` reads every `art/<id>/cutouts.json`, prints PASS or FAIL per
+slide with the cut-out and the box in plate pixels, and writes `art/layers-audit.json` (the
+sha256 of every file it checked). Exit 0 when every slide passes, 3 when any fails, 1 when the
+deck has no `cutouts.json`. It needs Pillow and runs under the exporter venv.
+
+- **Composite.** Each cut-out is pasted over `clean.png` in manifest order and compared with the
+  plate in 16x16 blocks. A block whose mean difference is over 3 levels of 255 fails.
+- **Island.** On the full-canvas alpha (threshold 128), parts closer than 14 px merge, and a
+  cluster under 0.5% of the largest fails. With a `prompt_box`, opaque pixels within 2 px of the
+  box edge or past it fail (a box side on the canvas border is exempt).
+- **A changed file fails.** A file whose sha256 differs from the manifest is named.
+- **Size.** It warns when `art/` totals over 60 MB (an estimate).
+- **What a pass does not say.** It cannot see ink left on the clean plate, and a point prompt
+  that cuts one person of a crowd passes. A pass is not "the cut is correct".
+
 ## Slides a delivery does not use
 
 Mark them in the generator rather than deleting them:
