@@ -154,11 +154,14 @@ left out, because the references slide is that line. A block on its own slide ke
 
 `bin/deck provenance <deck> --model <m> --spec <s> --date <d> --drew <text> --limitations <text>` prints the three-label block from `Working/author.json`. A value may hold `[label](target)` links:
 the target must be an https URL or a relative path, and the command refuses any other. Link the
-skill used, and the sidecar relatively (`deck-name.html.sourced`). The wording is fixed:
+skill used, and the sidecar relatively (`deck-name.html.sourced`). The wording is fixed, and the
+concepts clause depends on the deck's mode (`deck.json`). In an illustrated deck:
 
 - **Attribution** opens with the kit's `attribution_lead`, then: "Elaborated in draft by Claude
   (<model>) with the peakstate-deck skill from <the build spec> and <author>'s approved slide
   concepts (<date>)." Then what the image model drew or extended.
+  A drawn deck (no `deck.json`, or another mode) has no approved slide concepts, so it reads
+  "from <the build spec> (<date>)" with no concepts clause.
 - **Accountable** is the kit's `author`, and nothing else.
 
 With no `author.json`, the deck has no accountable person, so `?audit` prints `PROVENANCE` until

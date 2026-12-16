@@ -14,7 +14,7 @@ class ProvenanceError(Exception):
     pass
 
 
-_LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
+_LINK = re.compile(r"\[([^\]]+)\]\(((?:[^()\s]|\((?:[^()\s]|\([^()\s]*\))*\))+)\)")  # up to two paren levels in a target
 
 
 def _target_ok(t):
@@ -45,18 +45,24 @@ def load_author(deck):
     try:
         data = json.loads(path.read_text())
     except (OSError, ValueError):
-        raise ProvenanceError(f"no readable {path.name} in Working/: copy the kit's author.json into this deck's Working/ (bin/deck init does it for new decks)")
+        raise ProvenanceError(f"no readable {path.name} in Working/: create Working/author.json in this deck (bin/deck init copies it from the kit), shaped {{\"author\": \"A. Writer\", \"attribution_lead\": \"Concepts, arc, and stories written by A. Writer.\"}}")
     if not isinstance(data, dict) or not all(isinstance(data.get(k), str) and data[k].strip()
                                              for k in ("author", "attribution_lead")):
         raise ProvenanceError("author.json needs non-empty text for author and attribution_lead")
-    return data
+    try:
+        mode = json.loads((Path(deck) / "deck.json").read_text()).get("mode")
+    except (OSError, ValueError, AttributeError):
+        mode = None
+    return {**data, "mode": mode}
 
 
 def attribution(author, model, spec, date, drew):
     """The lead, then the fixed elaboration sentence, then what the image model drew."""
     a = author["author"].strip()
+    # Only an illustrated deck has approved slide concepts; a drawn deck came from the spec alone.
+    src = f"{spec} and {a}'s approved slide concepts" if author.get("mode") == "illustrated" else spec
     return (f"{author['attribution_lead'].strip()} Elaborated in draft by Claude ({model}) with the "
-            f"peakstate-deck skill from {spec} and {a}'s approved slide concepts ({date}). {drew}")
+            f"peakstate-deck skill from {src} ({date}). {drew}")
 
 
 def block(author, model, spec, date, drew, limitations):

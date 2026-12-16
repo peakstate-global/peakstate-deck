@@ -304,6 +304,11 @@ i) Copy the picked kit to `<config>/themes/<name>/`. If that name was taken and 
      and `## Illustrations` from Step 5. Keep a section short when the source said little.
    - `rules.md` holds the house rules beyond the look: the tone in three words, any words to use
      or avoid. One line is enough to start.
+    Write `<config>/themes/<name>/author.json` too (ask the user for the author's name). Without
+    it every illustrated deck reports `PROVENANCE`. Its exact shape, as `scripts/provenance.py`
+    reads it, with both values non-empty text: `{"author": "A. Writer", "attribution_lead":
+    "Concepts, arc, and stories written by A. Writer."}`. `bin/deck init` copies it into each
+    new deck's `Working/`.
 ii) Set it active. Write `<config>/config.json` as `{"active": "<name>"}`, keeping any other keys.
 iii) Scaffold the sample deck, `<config>/sample-<name>/` (delete an older one first):
 

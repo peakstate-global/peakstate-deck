@@ -24,10 +24,12 @@ argv = [x for k, v in args.items() for x in (f"--{k}", v)]
 (tmp / "bare" / "Working").mkdir(parents=True)
 r = run(tmp / "bare", argv)
 check(r.returncode == 1 and "author.json" in r.stderr, f"missing author.json refused: {r.returncode} {r.stderr}")
+check('"attribution_lead"' in r.stderr and "Working" in r.stderr, f"refusal names the file and its shape: {r.stderr}")
 
 # a missing flag is a usage error
 (tmp / "d" / "Working").mkdir(parents=True)
 shutil.copy(F / "author.json", tmp / "d" / "Working" / "author.json")
+(tmp / "d" / "deck.json").write_text('{"mode": "illustrated"}')
 r = run(tmp / "d", argv[:-2])
 check(r.returncode == 2, f"missing flag is usage: {r.returncode}")
 
@@ -50,6 +52,17 @@ for bad in ("javascript:alert(1)", "/abs/deck.sourced", "../up.sourced"):
     check(r.returncode == 1 and "not allowed" in r.stderr, f"bad link target refused: {bad}")
 xargv = [a if not a.startswith("Illustrations") else '<b>"x"</b>' for a in argv]
 check("&lt;b&gt;" in run(tmp / "d", xargv).stdout, "plain text is escaped")
+
+# a drawn deck (no deck.json) does not claim approved slide concepts
+(tmp / "drawn").mkdir()
+shutil.copytree(tmp / "d" / "Working", tmp / "drawn" / "Working")
+out = run(tmp / "drawn", argv).stdout
+check("approved slide concepts" not in out and "from the fixture build spec (1 January 2026)." in out, f"drawn wording: {out}")
+
+# balanced parentheses in a link target survive
+wargv = [a if not a.startswith("Illustrations") else "[W](https://en.wikipedia.org/wiki/Foo_(bar)) done" for a in argv]
+out = run(tmp / "d", wargv).stdout
+check('<a href="https://en.wikipedia.org/wiki/Foo_(bar)">W</a> done' in out, f"balanced parens: {out}")
 
 # a blank author is refused
 (tmp / "d" / "Working" / "author.json").write_text('{"author": " ", "attribution_lead": "x"}')
