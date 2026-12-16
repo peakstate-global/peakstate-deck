@@ -457,6 +457,28 @@ unchanged. `build.py` is copied into each deck by `bin/deck init`, so **a deck m
 check has the old build and no layer lines**: copy `build.py` from a freshly inited deck (keep
 your `TITLE` and `HEAD`) to get them.
 
+### `bin/deck sheet`: every click on one page
+
+`bin/deck sheet <deck>` opens the built `index.html` (no query string, so the builds are not all
+shown at once) and writes `<deck>/Working/click-sheet-<n>.png`, at most 12 slides a page. It
+needs node and playwright, found as the PowerPoint exporter finds them (`slides/node_root.py`).
+
+- **One row per presented slide with a click build.** The row label is the slide's screen label
+  and its click count. Hidden and skipped slides get no row.
+- **One cell per click state**, arrival first, each the slide at 640 px wide. Under each cell, every
+  cut-out that click reveals (an `img` that is the build, or inside it) is shown alone on a
+  checkerboard. A build with no image (a line of text) shows in the cell only.
+- **No half-faded frame.** After arrival and after each click, the sheet waits for a held
+  choreography slide to go, calls `finish()` on every finite animation and transition, and pauses
+  every loop at time zero.
+- Exit 0 when written; 1 when nothing is written (no `index.html`, no playwright, no built slide);
+  2 on a usage error. A rerun deletes the old `click-sheet-*.png` pages first.
+
+`?motion` steps the builds too. After each slide's arrival line it prints one line per click,
+measured from that click: `click N settles Xs`, `LATE` when the click's motion ends after 7 s, and
+`LOOP` when the click starts a loop outside `[data-ambient]`. Each `LATE` or `LOOP` counts as a
+problem.
+
 ## Slides a delivery does not use
 
 Mark them in the generator rather than deleting them:

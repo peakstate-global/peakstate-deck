@@ -490,8 +490,10 @@
        LATE        it ends after 7s: the room cannot come back to the speaker
        LOOP        an animation runs for ever and is not inside [data-ambient]
        ambient     a declared background loop, allowed and counted
-     ponytail: arrival only. Motion started by a click build or a script timer
-     (a typed log) is not seen; step the builds here if that ever matters. ── */
+     Then it steps every click build and gives each click a line of its own,
+     measured from the click: what is new since the click, after the click has
+     landed everything earlier (the engine's own rule).
+     ponytail: motion started by a script timer (a typed log) is not seen. ── */
   if (/[?&]motion\b/.test(location.search)) {
     var SETTLE = 7000;
     // A timer, not requestAnimationFrame: headless --dump-dom runs on virtual
@@ -501,16 +503,12 @@
     var motionAudit = async function () {
       await customElements.whenDefined('deck-stage');
       var lines = [], bad = 0;
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) lines.push('reduced motion is on: nothing animates, so nothing is measured', '');
-      for (var k = 0; k < cards.length; k++) {
-        var c = cards[k];
-        if (c.hasAttribute('data-hidden-src') || c.hasAttribute('data-hidden')) continue;
-        host.goTo(k);
-        await frame();
+      // The verdict on slide c's animations, leaving out those in `skip`.
+      var measure = function (c, skip) {
         var end = 0, loops = 0, ambient = 0;
         document.getAnimations().forEach(function (a) {
           var t = a.effect && a.effect.target;
-          if (!t || !c.contains(t)) return;
+          if (!t || !c.contains(t) || skip.has(a)) return;
           var ct = a.effect.getComputedTiming();
           if (ct.endTime === Infinity) { if (t.closest('[data-ambient]')) ambient++; else loops++; }
           else end = Math.max(end, ct.endTime);
@@ -518,10 +516,25 @@
         var late = end > SETTLE;
         if (late) bad++;
         if (loops) bad++;
-        lines.push(pad2(k + 1) + ' ' + (late ? 'LATE ' : '') + (end ? 'settles ' + (end / 1000).toFixed(1) + 's' : (loops ? '' : 'still')) +
-                   (loops ? '  LOOP x' + loops + ' (mark data-ambient if it is background)' : '') +
-                   (ambient ? '  ' + ambient + ' ambient' : '') +
-                   '  [' + (c.getAttribute('data-screen-label') || '') + ']');
+        return (late ? 'LATE ' : '') + (end ? 'settles ' + (end / 1000).toFixed(1) + 's' : (loops ? '' : 'still')) +
+               (loops ? '  LOOP x' + loops + ' (mark data-ambient if it is background)' : '') +
+               (ambient ? '  ' + ambient + ' ambient' : '');
+      };
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) lines.push('reduced motion is on: nothing animates, so nothing is measured', '');
+      for (var k = 0; k < cards.length; k++) {
+        var c = cards[k];
+        if (c.hasAttribute('data-hidden-src') || c.hasAttribute('data-hidden')) continue;
+        host.goTo(k);
+        await frame();
+        var label = c.getAttribute('data-screen-label') || '';
+        lines.push(pad2(k + 1) + ' ' + measure(c, new Set()) + '  [' + label + ']');
+        // Click builds: each click lands what runs, then starts its own motion.
+        for (var n = 1; host.peek(1).kind === 'reveal'; n++) {
+          var before = new Set(document.getAnimations());
+          host.next();
+          await frame();
+          lines.push('     click ' + n + ' ' + measure(c, before) + '  [' + label + ', click ' + n + ']');
+        }
       }
       lines.push('', bad ? bad + ' PROBLEM(S)' : 'all presented slides settle by ' + SETTLE / 1000 + 's');
       var report = lines.join('\n');
